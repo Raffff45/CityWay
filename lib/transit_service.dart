@@ -34,7 +34,7 @@ class _Ride {
 class TransitService {
   static const _cache='cityway_transit_osm_v2';
   static const _oldCache='cityway_bus_osm_v1';
-  static const _query='[out:json][timeout:50];rel["type"="route"]["route"~"^(bus|trolleybus|subway)$"](43.10,76.70,43.43,77.18)->.routes;.routes out body;(node(r.routes);way(r.routes:"platform");way(r.routes:"platform_entry_only");way(r.routes:"platform_exit_only"););out center;';
+  static const _query=r'[out:json][timeout:50];rel["type"="route"]["route"~"^(bus|trolleybus|subway)$"](43.10,76.70,43.43,77.18)->.routes;.routes out body;(node(r.routes);way(r.routes:"platform");way(r.routes:"platform_entry_only");way(r.routes:"platform_exit_only"););out center;';
   static List<BusLine>? _lines;
   static bool stale=false;
   static DateTime? updatedAt;

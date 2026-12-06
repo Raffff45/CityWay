@@ -47,13 +47,13 @@ class _TransitScreenState extends State<TransitScreen>{
         final list=all.where((l)=>(kind==null||l.kind==kind)&&(!nearby||gps!=null&&distance(l)<=.8)&&(numeric?l.ref.toLowerCase()==query:'${l.ref} ${l.name} ${l.stops.map((s)=>s.name).join(' ')}'.toLowerCase().contains(query))).toList();
         if(nearby&&gps!=null)list.sort((a,b)=>distance(a).compareTo(distance(b)));
         return ListView.builder(itemCount:list.length+1,itemBuilder:(ctx,i){
-          if(i==0)return Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          if(i==0){return Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Text('${list.length} направлений',style:Theme.of(context).textTheme.titleLarge),
             const SizedBox(height:4),Text(TransitService.stale?'Сохранённые данные · обновление необходимо':'Данные OpenStreetMap · покрытие может быть неполным'),
             const Text('Без точного расписания и GPS транспорта.'),
             if(snapshot.connectionState!=ConnectionState.done)const LinearProgressIndicator(),
             if(list.isEmpty)const Padding(padding:EdgeInsets.only(top:14),child:Text('Нет подходящих маршрутов в доступном наборе данных.')),
-          ]));
+          ]));}
           final l=list[i-1];return Card(margin:const EdgeInsets.symmetric(horizontal:12,vertical:4),child:ListTile(
             leading:CircleAvatar(child:Icon(transitIcon(l.kind))),title:Text(l.title),subtitle:Text('${l.stops.first.name} → ${l.stops.last.name}\n${l.stops.length} остановок${gps==null?'':' · ~${(distance(l)*1000).round()} м до остановки'}'),
             isThreeLine:true,trailing:const Icon(Icons.chevron_right),onTap:()=>Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>_LineScreen(line:l))),
