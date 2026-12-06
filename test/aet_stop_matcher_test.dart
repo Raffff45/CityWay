@@ -1,0 +1,40 @@
+import 'dart:convert';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:cityway/aet_catalog.dart';
+import 'package:cityway/aet_stop_matcher.dart';
+import 'package:cityway/transit_service.dart';
+
+Map<String,dynamic> stop(int id,String name,double lon)=>{'type':'node','id':id,'lat':43.25,'lon':lon,'tags':{'highway':'bus_stop','name':name}};
+String raw(List<Map<String,dynamic>> elements)=>jsonEncode({'elements':elements});
+void main(){
+  test('carrier order builds a new directed section from actual OSM stops',(){
+    final data=raw([stop(1,'Парк',76.90),stop(2,'ул. Музей',76.91),stop(3,'Вокзал',76.92)]);
+    const official=[AetDirection('bus','32','Вокзал',['Парк','Музей','Вокзал'])];
+    final matched=AetStopMatcher.match(routeRaw:null,stopRaw:data,official:official);
+    expect(matched.single.stops.map((s)=>s.name),['Парк','Музей','Вокзал']);
+    final lines=TransitService.mergeAetSegments([],matched);
+    expect(lines.single.ref,'32');
+    expect(lines.single.partial,isTrue);
+    expect(lines.single.stops.every((s)=>s.fromAet),isTrue);
+    final ride=TransitService.buildFromLines(lines.single.stops.first.point,[lines.single.stops.last.point],lines);
+    expect(ride.stages.any((s)=>s.ride?.ref=='32'),isTrue);
+  });
+  test('missing or ambiguous stop never creates a connection',(){
+    final data=raw([stop(1,'Парк',76.90),stop(2,'Вокзал',76.92),stop(3,'Музей',76.91),stop(4,'Музей',77.0)]);
+    const official=[AetDirection('bus','32','Вокзал',['Парк','Музей','Вокзал'])];
+    expect(AetStopMatcher.match(routeRaw:null,stopRaw:data,official:official),isEmpty);
+  });
+  test('same route membership disambiguates duplicate names',(){
+    final data=raw([stop(1,'Парк',76.90),stop(2,'Вокзал',76.91),stop(3,'Парк',77.0),
+      {'type':'relation','id':100,'tags':{'route':'bus','ref':'32'},'members':[{'type':'node','ref':1,'role':'stop'},{'type':'node','ref':2,'role':'stop'}]}]);
+    const official=[AetDirection('bus','32','Вокзал',['Парк','Вокзал'])];
+    final matched=AetStopMatcher.match(routeRaw:data,official:official);
+    expect(matched.single.stops.first.point.longitude,76.90);
+  });
+  test('opposite official directions retain their own stop order',(){
+    final data=raw([stop(1,'Парк',76.90),stop(2,'Вокзал',76.91)]);
+    const official=[AetDirection('bus','32','Вокзал',['Парк','Вокзал']),AetDirection('bus','32','Парк',['Вокзал','Парк'])];
+    final matched=AetStopMatcher.match(routeRaw:data,official:official);
+    expect(matched.map((d)=>d.stops.first.name),['Парк','Вокзал']);
+  });
+}

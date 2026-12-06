@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'route_service.dart';
 import 'aet_catalog.dart';
+import 'aet_stop_matcher.dart';
 
 enum TransitKind { bus, trolleybus, metro }
 extension TransitKindLabel on TransitKind {
@@ -254,6 +255,10 @@ out center;
   static String? loadNotice;
   static int aetNames=0;
   static int aetRoutes=0;
+  static int aetSegments=0;
+  static int aetRoutableRoutes=0;
+  static String? stopIndexNotice;
+  static String? _activeRaw;
   static ({int total,int unnamed}) stopNameCoverage(List<BusLine> lines){
     final stops=lines.expand((line)=>line.stops).toList();
     return (total:stops.length,unnamed:stops.where((s)=>s.name==unknownStopName).length);
@@ -275,12 +280,75 @@ out center;
       ],kind:line.kind,partial:line.partial);
     }).toList();
   }
+  static const _stopIndexCache='cityway_all_stops_osm_v1';
+  static const _stopIndexQuery=r'''
+[out:json][timeout:40];
+(
+ node["highway"="bus_stop"](43.10,76.70,43.43,77.18);
+ nwr["public_transport"~"^(platform|stop_position)$"]["bus"="yes"](43.10,76.70,43.43,77.18);
+ nwr["public_transport"~"^(platform|stop_position)$"]["trolleybus"="yes"](43.10,76.70,43.43,77.18);
+);
+out center;
+''';
+  static Future<String?> _stopIndex({required bool refresh}) async{
+    final prefs=await SharedPreferences.getInstance();
+    final cached=prefs.getString(_stopIndexCache);
+    if(!refresh){
+      stopIndexNotice=cached==null?'Расширенная база остановок: нажмите обновление.':'Расширенная база остановок сохранена.';
+      return cached;
+    }
+    try{
+      final r=await http.post(Uri.parse(_endpoints.first),headers:{'User-Agent':'CityWay educational city guide'},body:{'data':_stopIndexQuery}).timeout(const Duration(seconds:50));
+      if(r.statusCode!=200)throw Exception('HTTP ${r.statusCode}');
+      final decoded=jsonDecode(r.body) as Map;
+      final elements=decoded['elements'];
+      if(decoded['remark']!=null||elements is! List||elements.isEmpty)throw const FormatException('Неполный ответ OSM');
+      await prefs.setString(_stopIndexCache,r.body);
+      stopIndexNotice='Расширенная база: ${elements.length} объектов остановок OSM.';
+      return r.body;
+    }catch(e){
+      stopIndexNotice='Расширенная база недоступна: $e. Используются сохранённые координаты.';
+      return cached;
+    }
+  }
+  static List<BusLine> mergeAetSegments(List<BusLine> base,List<MatchedAetSegment> segments){
+    final result=[...base];
+    final fingerprints=<String>{};
+    for(final segment in segments){
+      final d=segment.direction;
+      final kind=d.kind=='trolleybus'?TransitKind.trolleybus:TransitKind.bus;
+      final stops=segment.stops.map((s)=>BusStop(s.name,s.point,fromAet:true)).toList();
+      if(stops.length<2)continue;
+      final fingerprint='${kind.name}/${d.ref}/${stops.map((s)=>s.point.toString()).join('|')}';
+      if(!fingerprints.add(fingerprint))continue;
+      // Do not add a duplicate of an existing ordered section.
+      final covered=base.any((line){
+        if(line.kind!=kind||line.ref.toLowerCase()!=d.ref.toLowerCase()||line.stops.length<stops.length)return false;
+        for(var i=0;i<=line.stops.length-stops.length;i++){
+          var matches=true;
+          for(var j=0;j<stops.length;j++){
+            if(km(line.stops[i+j].point,stops[j].point)>.08){matches=false;break;}
+          }
+          if(matches)return true;
+        }
+        return false;
+      });
+      if(covered)continue;
+      result.add(BusLine(d.ref,d.destination,stops,kind:kind,partial:true));
+    }
+    return result;
+  }
   static Future<List<BusLine>> _loadCombined({required bool refresh}) async{
     final lines=await _load(refresh:refresh);
     final official=await AetCatalog.load(refresh:refresh);
-    final result=enrichWithAet(lines,official);
+    final base=enrichWithAet(lines,official);
+    final stopRaw=await _stopIndex(refresh:refresh);
+    final segments=AetStopMatcher.match(routeRaw:_activeRaw,stopRaw:stopRaw,official:official);
+    final result=mergeAetSegments(base,segments);
     aetRoutes=official.map((d)=>'${d.kind}/${d.ref}').toSet().length;
     aetNames=result.expand((l)=>l.stops).where((s)=>s.fromAet).length;
+    aetSegments=result.length-base.length;
+    aetRoutableRoutes=result.skip(base.length).map((l)=>'${l.kind.name}/${l.ref}').toSet().length;
     return _lines=result;
   }
   static Future<List<BusLine>> load({bool refresh=false}) {
@@ -292,14 +360,21 @@ out center;
   }
   static Future<List<BusLine>> _load({required bool refresh}) async{
     final prefs=await SharedPreferences.getInstance();
-    final cached=_tryParse(prefs.getString(_cache));
-    final old=_tryParse(prefs.getString(_namesPreviousCache))??_tryParse(prefs.getString(_previousCache))??_tryParse(prefs.getString(_oldCache));
+    final cachedRaw=prefs.getString(_cache);
+    final cached=_tryParse(cachedRaw);
+    String? oldRaw;List<BusLine>? old;
+    for(final key in [_namesPreviousCache,_previousCache,_oldCache]){
+      final raw=prefs.getString(key);
+      final parsed=_tryParse(raw);
+      if(parsed!=null){old=parsed;oldRaw=raw;break;}
+    }
     updatedAt=DateTime.tryParse(prefs.getString('${_cache}_time')??'');
     loadNotice=null;
     if(!refresh&&cached!=null){
       stale=updatedAt==null||DateTime.now().difference(updatedAt!)>const Duration(days:7);
       if(stale)loadNotice='Нажмите обновление, чтобы загрузить свежую базу.';
-      return _lines=cached;
+      _activeRaw=cachedRaw;
+      return cached;
     }
     Object? lastError;
     for(final endpoint in _endpoints){
@@ -311,21 +386,22 @@ out center;
         if(root['remark']!=null)throw Exception('OSM вернул неполные данные');
         final result=await compute(parse,res.body);
         if(result.isEmpty)throw Exception('Нет транспортных данных');
-        final previous=_lines??cached??old;
+        final previous=cached??old;
         if(previous!=null&&(routeCounts(result)[TransitKind.bus]??0)<(routeCounts(previous)[TransitKind.bus]??0)*.85){
           throw Exception('Получено существенно меньше маршрутов, чем в сохранённой базе');
         }
         await prefs.setString(_cache,res.body);
         updatedAt=DateTime.now();
         await prefs.setString('${_cache}_time',updatedAt!.toIso8601String());
-        stale=false;if(query==_simpleQuery){loadNotice='Загружена облегчённая база OSM; часть связанных названий может отсутствовать.';}return _lines=result;
+        stale=false;_activeRaw=res.body;if(query==_simpleQuery){loadNotice='Загружена облегчённая база OSM; часть связанных названий может отсутствовать.';}return result;
       }catch(e){lastError=e;}
       }
     }
-    final fallback=_lines??cached??old;
+    final fallback=cached??old;
     if(fallback!=null&&fallback.isNotEmpty){
       stale=true;loadNotice='OSM: $lastError. Показана ранее сохранённая база.';
-      return _lines=fallback;
+      _activeRaw=cached!=null?cachedRaw:oldRaw;
+      return fallback;
     }
     throw Exception('Не удалось получить транспортные данные: $lastError');
   }

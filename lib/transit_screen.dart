@@ -61,9 +61,12 @@ class _TransitScreenState extends State<TransitScreen>{
             if(AetCatalog.notice!=null)Text(AetCatalog.notice!),
             if(TransitService.aetRoutes>0)...[
               Text('Алматыэлектротранс: ${TransitService.aetRoutes} маршрутов · сопоставлено названий: ${TransitService.aetNames}'),
+              Text('Дополнительные участки по порядку перевозчика: ${TransitService.aetSegments} · номеров: ${TransitService.aetRoutableRoutes}'),
+              const Text('Сопоставленные остановки: координаты приблизительные, сторона посадки не подтверждена.'),
               TextButton.icon(onPressed:()=>Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>const _AetDirectory())),icon:const Icon(Icons.list_alt),label:const Text('Списки остановок перевозчика')),
             ],
             if(TransitService.updatedAt!=null)Text('Обновлено: ${TransitService.updatedAt!.toLocal().toIso8601String().split('T').first}'),
+            if(TransitService.stopIndexNotice!=null)Text(TransitService.stopIndexNotice!),
             if(TransitService.loadNotice!=null)Text(TransitService.loadNotice!),
             TextButton.icon(onPressed:()=>launchUrl(Uri.parse('https://www.gov.kz/org/almaty-upt/activities/11208?lang=ru&parentId=11207')),icon:const Icon(Icons.open_in_new,size:17),label:const Text('Реестр перевозчиков Алматы')),
             TextButton.icon(onPressed:()=>launchUrl(Uri.parse('https://aet.kz/ru/routes/')),icon:const Icon(Icons.open_in_new,size:17),label:const Text('Схемы маршрутов Алматыэлектротранс')),

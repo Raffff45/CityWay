@@ -203,7 +203,7 @@ class _JourneyScreenState extends State<JourneyScreen> {
             onTap:()=>chooseOption(i),
           )),
         ],
-        if(selectedRoute.schematic)Text('Схема по остановкам. Время, ожидание и расстояния приблизительные. Нет данных о движении транспорта в реальном времени.',style:Theme.of(context).textTheme.bodySmall),
+        if(selectedRoute.schematic)Text('Схема по остановкам. Время, ожидание и расстояния приблизительные. Нет данных о движении транспорта в реальном времени. На восстановленных участках сторона посадки не подтверждена.',style:Theme.of(context).textTheme.bodySmall),
         if(completed)...[
           const SizedBox(height:16),panel(const Column(children:[Icon(Icons.check_circle_outline,size:44,color:Color(0xff16864b)),Text('Поездка завершена',style:TextStyle(fontWeight:FontWeight.w800,fontSize:22)),Text('Вы вручную отметили все этапы выполненными.')])),
         ]else if(navigating)...[
