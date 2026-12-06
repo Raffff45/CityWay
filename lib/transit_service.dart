@@ -149,7 +149,7 @@ out center;
           final role=(member['role']??'').toString();
           if(!role.startsWith('stop')&&!role.startsWith('platform')&&
             !['platform','stop_position','station'].contains(t['public_transport'])&&
-            t['highway']!='bus_stop'&&!['station','halt','platform'].contains(t['railway']))continue;
+            t['highway']!='bus_stop'&&!['station','halt','platform'].contains(t['railway'])){continue;}
           final name=_stopName(t);if(name!=null){siblingNames.add(name);}
         }
       }
@@ -435,7 +435,7 @@ out center;
           bestScore=score;bestMinutes=minutes;best=rides;
         }
       }
-      var previous=<(int,int),List<({LatLng point,List<_Ride> rides,double minutes})>>{};
+      var previousRound=<(int,int),List<({LatLng point,List<_Ride> rides,double minutes})>>{};
       for(var round=0;round<3;round++){
         final next=<(int,int),List<({LatLng point,List<_Ride> rides,double minutes})>>{};
         for(final l in directions){
@@ -461,7 +461,7 @@ out center;
             }else{
               final key=cell(stop.point);
               for(var dx=-2;dx<=2;dx++){for(var dy=-2;dy<=2;dy++){
-                for(final candidate in previous[(key.$1+dx,key.$2+dy)]??const <({LatLng point,List<_Ride> rides,double minutes})>[]){
+                for(final candidate in previousRound[(key.$1+dx,key.$2+dy)]??const <({LatLng point,List<_Ride> rides,double minutes})>[]){
                   final last=candidate.rides.last.line;
                   if(last.kind==l.kind&&last.ref==l.ref)continue;
                   final d=km(candidate.point,stop.point);
@@ -476,7 +476,7 @@ out center;
           }
         }
         if(next.isEmpty)break;
-        previous=next;
+        previousRound=next;
       }
       final direct=km(start,target);
       if((direct<=1||(best!=null&&direct<=4))&&(best==null||walk(direct)<=bestMinutes)){
