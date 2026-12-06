@@ -1,113 +1,173 @@
 import 'dart:convert';
+import 'dart:math' as math;
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'route_service.dart';
 
+enum TransitKind { bus, trolleybus, metro }
+extension TransitKindLabel on TransitKind {
+  String get label=>switch(this){TransitKind.bus=>'Автобус',TransitKind.trolleybus=>'Троллейбус',TransitKind.metro=>'Метро'};
+  double get speed=>switch(this){TransitKind.bus=>18,TransitKind.trolleybus=>16,TransitKind.metro=>32};
+  double get wait=>this==TransitKind.metro?6:8;
+}
 class BusStop {
   final String name;
   final LatLng point;
-  const BusStop(this.name, this.point);
+  final bool canBoard,canExit;
+  const BusStop(this.name,this.point,{this.canBoard=true,this.canExit=true});
 }
 class BusLine {
-  final String ref, name;
+  final String ref,name;
   final List<BusStop> stops;
-  const BusLine(this.ref, this.name, this.stops);
+  final TransitKind kind;
+  const BusLine(this.ref,this.name,this.stops,{this.kind=TransitKind.bus});
+  String get title=>kind==TransitKind.metro?'Метро · $ref':'${kind.label} №$ref';
 }
 class _Ride {
   final BusLine line;
-  final int from, to;
-  const _Ride(this.line, this.from, this.to);
-  List<BusStop> get stops => line.stops.sublist(from, to + 1);
+  final int from,to;
+  const _Ride(this.line,this.from,this.to);
+  List<BusStop> get stops=>line.stops.sublist(from,to+1);
 }
 class TransitService {
-  static const _cache = 'cityway_bus_osm_v1';
-  static const _query = '[out:json][timeout:50];rel["type"="route"]["route"="bus"](43.10,76.70,43.43,77.18)->.routes;.routes out body;(node(r.routes);way(r.routes:"platform");way(r.routes:"platform_entry_only");way(r.routes:"platform_exit_only"););out center;';
+  static const _cache='cityway_transit_osm_v2';
+  static const _oldCache='cityway_bus_osm_v1';
+  static const _query='[out:json][timeout:50];rel["type"="route"]["route"~"^(bus|trolleybus|subway)$"](43.10,76.70,43.43,77.18)->.routes;.routes out body;(node(r.routes);way(r.routes:"platform");way(r.routes:"platform_entry_only");way(r.routes:"platform_exit_only"););out center;';
   static List<BusLine>? _lines;
-  static double km(LatLng a, LatLng b) => const Distance().as(LengthUnit.Kilometer,a,b);
-  static List<BusLine> parse(String raw) {
+  static bool stale=false;
+  static DateTime? updatedAt;
+  // Station order verified against operator and city announcement, 2026-12-02.
+  // Coordinates and routable directions come from OSM rather than invented points.
+  static const metroStations=['Райымбек батыра','Жибек Жолы','Алмалы','Абая','Байконур','Театр имени Мухтара Ауэзова','Алатау','Сайран','Москва','Сарыарка','Бауыржан Момышулы','Калкаман'];
+  static double km(LatLng a,LatLng b)=>const Distance().as(LengthUnit.Kilometer,a,b);
+  static List<BusLine> parse(String raw){
     final elements=(jsonDecode(raw)['elements'] as List).cast<Map>();
     final nodes=<String,Map>{for(final e in elements) '${e['type']}/${e['id']}':e};
     final lines=<BusLine>[];
     for(final e in elements){
       final tags=e['tags'] as Map? ?? {};
-      if(e['type']!='relation'||tags['route']!='bus'||tags['ref']==null)continue;
+      final kind=switch(tags['route']){'bus'=>TransitKind.bus,'trolleybus'=>TransitKind.trolleybus,'subway'=>TransitKind.metro,_=>null};
+      if(e['type']!='relation'||kind==null)continue;
+      final ref=(tags['ref']??(kind==TransitKind.metro?'A':'')).toString();
+      if(ref.isEmpty)continue;
       final stops=<BusStop>[];
       for(final m in (e['members'] as List? ?? [])){
         final role=(m['role']??'').toString();
         if(!role.startsWith('stop')&&!role.startsWith('platform'))continue;
-        final n=nodes['${m['type']}/${m['ref']}'];
-        if(n==null)continue;
-        final lat=n['lat']??n['center']?['lat']; final lon=n['lon']??n['center']?['lon'];
+        final n=nodes['${m['type']}/${m['ref']}'];if(n==null)continue;
+        final lat=n['lat']??n['center']?['lat'],lon=n['lon']??n['center']?['lon'];
         if(lat is! num||lon is! num)continue;
         final p=LatLng(lat.toDouble(),lon.toDouble());
         final t=n['tags'] as Map? ?? {};
         final name=(t['name:ru']??t['name']??'Остановка без названия').toString();
-        if(stops.isNotEmpty && km(stops.last.point,p)<0.075){
-          if(stops.last.name=='Остановка без названия')stops[stops.length-1]=BusStop(name,p);
+        final stop=BusStop(name,p,canBoard:!role.endsWith('exit_only'),canExit:!role.endsWith('entry_only'));
+        if(stops.isNotEmpty&&km(stops.last.point,p)<0.075){
+          final prev=stops.last;
+          stops[stops.length-1]=BusStop(prev.name=='Остановка без названия'?name:prev.name,prev.point,
+            canBoard:prev.canBoard&&stop.canBoard,canExit:prev.canExit&&stop.canExit);
           continue;
         }
-        stops.add(BusStop(name,p));
+        stops.add(stop);
       }
-      if(stops.length>=2)lines.add(BusLine(tags['ref'].toString(),(tags['name:ru']??tags['name']??tags['ref']).toString(),stops));
+      if(stops.length>=2)lines.add(BusLine(ref,(tags['name:ru']??tags['name']??ref).toString(),stops,kind:kind));
     }
-    lines.sort((a,b){final x=int.tryParse(a.ref),y=int.tryParse(b.ref);return x!=null&&y!=null?x.compareTo(y):a.ref.compareTo(b.ref);});
+    lines.sort((a,b){final k=a.kind.index.compareTo(b.kind.index);if(k!=0)return k;final x=int.tryParse(a.ref),y=int.tryParse(b.ref);return x!=null&&y!=null?x.compareTo(y):a.ref.compareTo(b.ref);});
     return lines;
   }
-  static Future<List<BusLine>> load({bool refresh=false}) async {
-    if(!refresh && _lines!=null)return _lines!;
-    final prefs=await SharedPreferences.getInstance();
-    final cached=prefs.getString(_cache);
-    if(!refresh&&cached!=null){try{final v=parse(cached);if(v.isNotEmpty)return _lines=v;}catch(_){}}
-    try{
-      final res=await http.post(Uri.parse('https://overpass-api.de/api/interpreter'),headers:{'User-Agent':'CityWay educational prototype/0.2'},body:{'data':_query}).timeout(const Duration(seconds:75));
-      if(res.statusCode!=200)throw Exception('HTTP ${res.statusCode}');
-      final result=parse(res.body);if(result.isEmpty)throw Exception('Нет транспортных данных');
-      await prefs.setString(_cache,res.body);return _lines=result;
-    }catch(e){if(!refresh&&cached!=null){final v=parse(cached);if(v.isNotEmpty)return _lines=v;}rethrow;}
+  static List<BusLine>? _tryParse(String? raw){
+    if(raw==null)return null;
+    try{final v=parse(raw);return v.isEmpty?null:v;}catch(_){return null;}
   }
-  static Future<RoadRoute> build(LatLng origin,List<LatLng> destinations) async {
-    final lines=await load();final prefix=<BusLine,List<double>>{for(final l in lines) l: [0.0]};
-    for(final l in lines){final v=prefix[l]!;for(var i=1;i<l.stops.length;i++){v.add(v.last+km(l.stops[i-1].point,l.stops[i].point));}}
+  static Future<List<BusLine>> load({bool refresh=false}) async{
+    if(!refresh&&_lines!=null)return _lines!;
+    final prefs=await SharedPreferences.getInstance();
+    final cached=_tryParse(prefs.getString(_cache));
+    final old=_tryParse(prefs.getString(_oldCache));
+    updatedAt=DateTime.tryParse(prefs.getString('${_cache}_time')??'');
+    if(!refresh&&cached!=null){stale=updatedAt==null||DateTime.now().difference(updatedAt!)>const Duration(days:7);return _lines=cached;}
+    try{
+      final res=await http.post(Uri.parse('https://overpass-api.de/api/interpreter'),headers:{'User-Agent':'CityWay educational prototype/0.4'},body:{'data':_query}).timeout(const Duration(seconds:75));
+      if(res.statusCode!=200)throw Exception('HTTP ${res.statusCode}');
+      final result=await compute(parse,res.body);if(result.isEmpty)throw Exception('Нет транспортных данных');
+      await prefs.setString(_cache,res.body);updatedAt=DateTime.now();await prefs.setString('${_cache}_time',updatedAt!.toIso8601String());
+      stale=false;return _lines=result;
+    }catch(_){
+      final fallback=_lines??cached??old;
+      if(fallback!=null&&fallback.isNotEmpty){stale=true;return _lines=fallback;}
+      rethrow;
+    }
+  }
+  static Future<RoadRoute> build(LatLng origin,List<LatLng> destinations) async{
+    final lines=await load();
+    return compute(_calculate,(origin:origin,destinations:destinations,lines:lines));
+  }
+  static RoadRoute _calculate(({LatLng origin,List<LatLng> destinations,List<BusLine> lines}) args)=>buildFromLines(args.origin,args.destinations,args.lines);
+  // Search direct trips and trips with one transfer. The transfer grid avoids
+  // comparing all pairs of stops repeatedly. Time is an estimate, not a timetable.
+  static RoadRoute buildFromLines(LatLng origin,List<LatLng> destinations,List<BusLine> lines){
+    final prefix=<BusLine,List<double>>{};
+    for(final l in lines){
+      final v=<double>[0];for(var i=1;i<l.stops.length;i++){v.add(v.last+km(l.stops[i-1].point,l.stops[i].point));}prefix[l]=v;
+    }
+    double ride(BusLine l,int a,int b)=>(prefix[l]![b]-prefix[l]![a])/l.kind.speed*60+l.kind.wait;
+    double walk(double d)=>d*1.25/4.5*60;
+    (int,int) cell(LatLng p)=>((p.latitude*400).floor(),(p.longitude*300).floor());
     final points=<LatLng>[origin];final instructions=<String>[];double seconds=0;var start=origin;
     for(final target in destinations){
       List<_Ride>? best;double bestScore=double.infinity;
-      // Limit walking access to 1 km; allow up to one transfer within 250 m.
-      final board=<({BusLine line,int index,double walk})>[];final exit=<({BusLine line,int index,double walk})>[];
+      final board=<({BusLine line,int index,double distance})>[],exit=<({BusLine line,int index,double distance})>[];
       for(final l in lines){for(var i=0;i<l.stops.length;i++){
-        final a=km(start,l.stops[i].point),b=km(target,l.stops[i].point);
-        if(a<=1&&i<l.stops.length-1)board.add((line:l,index:i,walk:a));
-        if(b<=1&&i>0)exit.add((line:l,index:i,walk:b));
+        final stop=l.stops[i],a=km(start,l.stops[i].point),b=km(target,l.stops[i].point);
+        if(a<=1&&i<l.stops.length-1&&stop.canBoard)board.add((line:l,index:i,distance:a));
+        if(b<=1&&i>0&&stop.canExit)exit.add((line:l,index:i,distance:b));
       }}
-      board.sort((a,b)=>a.walk.compareTo(b.walk));exit.sort((a,b)=>a.walk.compareTo(b.walk));
-      double rideKm(BusLine l,int a,int b)=>prefix[l]![b]-prefix[l]![a];
-      for(final a in board.take(35)){for(final b in exit.take(35)){
-        final walk=a.walk+b.walk;
-        if(identical(a.line,b.line)&&a.index<b.index){final score=walk/4.5*60+rideKm(a.line,a.index,b.index)/18*60+8;if(score<bestScore){bestScore=score;best=[_Ride(a.line,a.index,b.index)];}continue;}
-        if(identical(a.line,b.line))continue;
-        for(var i=a.index+1;i<a.line.stops.length;i++){
-          for(var j=0;j<b.index;j++){
-            final transfer=km(a.line.stops[i].point,b.line.stops[j].point);if(transfer>0.25)continue;
-            final score=(walk+transfer)/4.5*60+(rideKm(a.line,a.index,i)+rideKm(b.line,j,b.index))/18*60+16;
-            if(score<bestScore){bestScore=score;best=[_Ride(a.line,a.index,i),_Ride(b.line,j,b.index)];}
-          }
+      board.sort((a,b)=>a.distance.compareTo(b.distance));exit.sort((a,b)=>a.distance.compareTo(b.distance));
+      final boards=board.take(60).toList(),exits=exit.take(60).toList();
+      for(final a in boards){for(final b in exits){
+        if(identical(a.line,b.line)&&a.index<b.index){
+          final score=walk(a.distance+b.distance)+ride(a.line,a.index,b.index);
+          if(score<bestScore){bestScore=score;best=[_Ride(a.line,a.index,b.index)];}
         }
       }}
-      if(best==null){
-        if(km(start,target)<=1){final d=km(start,target);points.add(target);seconds+=d/4.5*3600;instructions.add('Пешком около ${(d*1000).round()} м');start=target;continue;}
-        throw Exception('По доступным данным OSM не найден автобус с максимум одной пересадкой. Попробуйте другой способ передвижения.');
+      final grid=< (int,int),List<({BusLine line,int from,int to,double score})>>{};
+      for(final b in exits){for(var j=0;j<b.index;j++){
+        if(!b.line.stops[j].canBoard)continue;
+        final key=cell(b.line.stops[j].point);
+        (grid[key]??=[]).add((line:b.line,from:j,to:b.index,score:ride(b.line,j,b.index)+walk(b.distance)));
+      }}
+      for(final a in boards){for(var i=a.index+1;i<a.line.stops.length;i++){
+        if(!a.line.stops[i].canExit)continue;
+        final cost=walk(a.distance)+ride(a.line,a.index,i);
+        if(cost>=bestScore)continue;
+        final point=a.line.stops[i].point,key=cell(point);
+        for(var dx=-2;dx<=2;dx++){for(var dy=-2;dy<=2;dy++){
+          for(final b in grid[(key.$1+dx,key.$2+dy)]??const <({BusLine line,int from,int to,double score})>[]){
+            if(identical(a.line,b.line))continue;
+            final transfer=km(point,b.line.stops[b.from].point);
+            if(transfer>0.25)continue;
+            final score=cost+walk(transfer)+b.score;
+            if(score<bestScore){bestScore=score;best=[_Ride(a.line,a.index,i),_Ride(b.line,b.from,b.to)];}
+          }
+        }}
+      }}
+      final direct=km(start,target);
+      if(direct<=1&&(best==null||walk(direct)<=bestScore)){
+        points.add(target);seconds+=walk(direct)*60;instructions.add('Пешком около ${(direct*1250).round()} м');start=target;continue;
       }
+      if(best==null)throw Exception('Не найден маршрут по доступным данным OSM (до одной пересадки). Попробуйте другой транспорт.');
       var previous=start;
-      for(final r in best){final first=r.stops.first,last=r.stops.last;
-        instructions.add('Пешком около ${(km(previous,first.point)*1000).round()} м → ${first.name}');
-        instructions.add('Автобус №${r.line.ref}: ${first.name} → ${last.name} (${r.to-r.from} ост.)');
+      for(final r in best){
+        final first=r.stops.first,last=r.stops.last;
+        instructions.add('Пешком около ${(km(previous,first.point)*1250).round()} м → ${first.name}');
+        instructions.add('${r.line.title}: ${first.name} → ${last.name} (${r.to-r.from} ост.)');
         points.addAll(r.stops.map((s)=>s.point));previous=last.point;
       }
-      instructions.add('Пешком около ${(km(previous,target)*1000).round()} м до места');
+      instructions.add('Пешком около ${(km(previous,target)*1250).round()} м до места');
       points.add(target);seconds+=bestScore*60;start=target;
     }
-    // Distance from schematic segments, not a street-level route.
     double distance=0;for(var i=1;i<points.length;i++){distance+=km(points[i-1],points[i]);}
-    return RoadRoute(points:points,km:distance,seconds:seconds,instructions:instructions,schematic:true);
+    return RoadRoute(points:points,km:math.max(0.0,distance),seconds:seconds,instructions:instructions,schematic:true);
   }
 }

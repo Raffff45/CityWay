@@ -96,7 +96,7 @@ class _GuideScreenState extends State<GuideScreen>{
           Text('Количество мест: до $maxStops'),Slider(value:maxStops.toDouble(),min:1,max:8,divisions:7,label:'$maxStops',onChanged:(v)=>edit(()=>maxStops=v.round())),
         ])),
         section('Передвижение',Wrap(spacing:8,children:[
-          for(final m in RouteMode.values)ChoiceChip(avatar:Icon(switch(m){RouteMode.walking=>Icons.directions_walk,RouteMode.driving=>Icons.directions_car,RouteMode.bus=>Icons.directions_bus},size:18),label:Text(switch(m){RouteMode.walking=>'Пешком',RouteMode.driving=>'Авто',RouteMode.bus=>'Автобус'}),selected:mode==m,onSelected:(_)=>edit(()=>mode=m)),
+          for(final m in RouteMode.values)ChoiceChip(avatar:Icon(switch(m){RouteMode.walking=>Icons.directions_walk,RouteMode.driving=>Icons.directions_car,RouteMode.bus=>Icons.directions_bus},size:18),label:Text(switch(m){RouteMode.walking=>'Пешком',RouteMode.driving=>'Авто',RouteMode.bus=>'Транспорт'}),selected:mode==m,onSelected:(_)=>edit(()=>mode=m)),
         ])),
         section('Предпочтения',Column(children:[
           SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Только новые места'),value:onlyNew,onChanged:(v)=>edit(()=>onlyNew=v)),

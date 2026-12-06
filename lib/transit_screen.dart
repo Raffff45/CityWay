@@ -1,15 +1,92 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'transit_service.dart';
+
+IconData transitIcon(TransitKind kind)=>switch(kind){TransitKind.bus=>Icons.directions_bus,TransitKind.trolleybus=>Icons.electric_bolt,TransitKind.metro=>Icons.subway};
 class TransitScreen extends StatefulWidget {
-  const TransitScreen({super.key});
+  final LatLng? origin;
+  const TransitScreen({super.key,this.origin});
   @override State<TransitScreen> createState()=>_TransitScreenState();
 }
 class _TransitScreenState extends State<TransitScreen>{
-  late Future<List<BusLine>> data=TransitService.load();String query='';
-  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('Автобусы Алматы'),actions:[IconButton(tooltip:'Обновить данные',onPressed:()=>setState(()=>data=TransitService.load(refresh:true)),icon:const Icon(Icons.refresh))]),body:Column(children:[Padding(padding:const EdgeInsets.all(12),child:TextField(onChanged:(v)=>setState(()=>query=v.trim().toLowerCase()),decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Номер маршрута или остановка'))),const Padding(padding:EdgeInsets.symmetric(horizontal:12),child:Text('Источник: OpenStreetMap. Покрытие и актуальность не гарантированы. Без расписания и GPS автобусов.')),Expanded(child:FutureBuilder<List<BusLine>>(future:data,builder:(ctx,snapshot){if(snapshot.connectionState!=ConnectionState.done)return const Center(child:CircularProgressIndicator());if(snapshot.hasError)return Center(child:Padding(padding:const EdgeInsets.all(20),child:Column(mainAxisSize:MainAxisSize.min,children:[const Text('Не удалось загрузить маршруты. Проверьте интернет.'),TextButton(onPressed:()=>setState(()=>data=TransitService.load()),child:const Text('Повторить'))])));final all=snapshot.data??[];final list=all.where((l)=>'${l.ref} ${l.name} ${l.stops.map((s)=>s.name).join(' ')}'.toLowerCase().contains(query)).toList();return ListView.builder(itemCount:list.length+1,itemBuilder:(ctx,i){if(i==0)return ListTile(title:Text('${all.map((l)=>l.ref).toSet().length} номеров · ${all.length} направлений в OSM'),subtitle:Text('Найдено направлений: ${list.length}'));final l=list[i-1];return ListTile(leading:CircleAvatar(child:Text(l.ref,style:const TextStyle(fontSize:12))),title:Text('${l.stops.first.name} → ${l.stops.last.name}'),subtitle:Text('${l.stops.length} остановок'),onTap:()=>Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>_LineScreen(line:l))));});}))]));
+  late Future<List<BusLine>> data=TransitService.load();
+  late LatLng? gps=widget.origin;
+  String query='';TransitKind? kind;bool nearby=false,locating=false;
+  double distance(BusLine line)=>line.stops.map((s)=>TransitService.km(gps!,s.point)).reduce((a,b)=>a<b?a:b);
+  Future<void> locate()async{
+    if(locating)return;
+    setState(()=>locating=true);
+    try{
+      if(!await Geolocator.isLocationServiceEnabled())throw Exception('Включите GPS');
+      var p=await Geolocator.checkPermission();if(p==LocationPermission.denied)p=await Geolocator.requestPermission();
+      if(p==LocationPermission.denied||p==LocationPermission.deniedForever)throw Exception('Нет разрешения на геолокацию');
+      final pos=await Geolocator.getCurrentPosition(locationSettings:const LocationSettings(timeLimit:Duration(seconds:15)));
+      if(mounted)setState((){gps=LatLng(pos.latitude,pos.longitude);nearby=true;});
+    }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Геолокация недоступна: $e')));}
+    finally{if(mounted)setState(()=>locating=false);}
+  }
+  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('Транспорт Алматы'),actions:[IconButton(tooltip:'Обновить данные',onPressed:()=>setState(()=>data=TransitService.load(refresh:true)),icon:const Icon(Icons.refresh))]),
+    body:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:640),child:Column(children:[
+      Padding(padding:const EdgeInsets.fromLTRB(12,8,12,4),child:TextField(onChanged:(v)=>setState(()=>query=v.trim().toLowerCase()),decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Номер маршрута или остановка'))),
+      SingleChildScrollView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:12),child:Row(children:[
+        ChoiceChip(label:const Text('Все'),selected:kind==null,onSelected:(_)=>setState(()=>kind=null)),
+        for(final k in TransitKind.values)...[const SizedBox(width:6),ChoiceChip(avatar:Icon(transitIcon(k),size:18),label:Text(k.label),selected:kind==k,onSelected:(_)=>setState(()=>kind=k))],
+      ])),
+      Padding(padding:const EdgeInsets.symmetric(horizontal:12),child:Row(children:[
+        FilterChip(avatar:const Icon(Icons.near_me_outlined,size:18),label:Text(locating?'GPS…':'Рядом · до 800 м'),selected:nearby,onSelected:(v){if(v&&gps==null){locate();}else{setState(()=>nearby=v);}}),
+        const Spacer(),TextButton.icon(onPressed:()=>Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>const _MetroStations())),icon:const Icon(Icons.subway),label:const Text('Станции метро')),
+      ])),
+      Expanded(child:FutureBuilder<List<BusLine>>(future:data,builder:(ctx,snapshot){
+        final all=snapshot.data??[];
+        if(all.isEmpty&&snapshot.connectionState!=ConnectionState.done)return const Center(child:CircularProgressIndicator());
+        if(all.isEmpty&&snapshot.hasError)return Center(child:Padding(padding:const EdgeInsets.all(20),child:Column(mainAxisSize:MainAxisSize.min,children:[const Text('Не удалось загрузить маршруты. Проверьте интернет.'),TextButton(onPressed:()=>setState(()=>data=TransitService.load(refresh:true)),child:const Text('Повторить'))])));
+        final numeric=RegExp(r'^\d+$').hasMatch(query);
+        final list=all.where((l)=>(kind==null||l.kind==kind)&&(!nearby||gps!=null&&distance(l)<=.8)&&(numeric?l.ref.toLowerCase()==query:'${l.ref} ${l.name} ${l.stops.map((s)=>s.name).join(' ')}'.toLowerCase().contains(query))).toList();
+        if(nearby&&gps!=null)list.sort((a,b)=>distance(a).compareTo(distance(b)));
+        return ListView.builder(itemCount:list.length+1,itemBuilder:(ctx,i){
+          if(i==0)return Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text('${list.length} направлений',style:Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height:4),Text(TransitService.stale?'Сохранённые данные · обновление необходимо':'Данные OpenStreetMap · покрытие может быть неполным'),
+            const Text('Без точного расписания и GPS транспорта.'),
+            if(snapshot.connectionState!=ConnectionState.done)const LinearProgressIndicator(),
+            if(list.isEmpty)const Padding(padding:EdgeInsets.only(top:14),child:Text('Нет подходящих маршрутов в доступном наборе данных.')),
+          ]));
+          final l=list[i-1];return Card(margin:const EdgeInsets.symmetric(horizontal:12,vertical:4),child:ListTile(
+            leading:CircleAvatar(child:Icon(transitIcon(l.kind))),title:Text(l.title),subtitle:Text('${l.stops.first.name} → ${l.stops.last.name}\n${l.stops.length} остановок${gps==null?'':' · ~${(distance(l)*1000).round()} м до остановки'}'),
+            isThreeLine:true,trailing:const Icon(Icons.chevron_right),onTap:()=>Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>_LineScreen(line:l))),
+          ));
+        });
+      })),
+    ]))));
+}
+class _MetroStations extends StatelessWidget{
+  const _MetroStations();
+  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('Метро · линия A')),body:ListView(padding:const EdgeInsets.all(16),children:[
+    Text('12 станций',style:Theme.of(context).textTheme.headlineSmall),
+    const Text('Справочная схема. «Калкаман» открыт 1 декабря 2026 года. Координаты и поездки загружаются отдельно из OSM.'),
+    for(var i=0;i<TransitService.metroStations.length;i++)ListTile(leading:CircleAvatar(child:Text('${i+1}')),title:Text(TransitService.metroStations[i])),
+    TextButton(onPressed:()=>launchUrl(Uri.parse('https://www.gov.kz/org/almaty-upt/press/news/details/1341431?lang=ru')),child:const Text('Источник: акимат Алматы')),
+  ]));
 }
 class _LineScreen extends StatelessWidget{
   final BusLine line;const _LineScreen({required this.line});
-  @override Widget build(BuildContext context){final points=line.stops.map((s)=>s.point).toList();return Scaffold(appBar:AppBar(title:Text('Автобус №${line.ref}')),body:Column(children:[SizedBox(height:260,child:Stack(children:[FlutterMap(options:MapOptions(initialCenter:points.first,initialZoom:12,initialCameraFit:CameraFit.coordinates(coordinates:points,padding:const EdgeInsets.all(20),maxZoom:15)),children:[TileLayer(urlTemplate:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',userAgentPackageName:'kz.cityway.cityway'),PolylineLayer(polylines:[Polyline(points:points,color:Colors.deepPurple,strokeWidth:4)]),MarkerLayer(markers:[for(final p in points)Marker(point:p,width:12,height:12,child:const CircleAvatar(backgroundColor:Colors.deepPurple))])]),const Positioned(bottom:4,right:4,child:ColoredBox(color:Colors.white,child:Text('© OpenStreetMap contributors',style:TextStyle(fontSize:10,color:Colors.black))))])),const Padding(padding:EdgeInsets.all(8),child:Text('Схема по остановкам: линия не повторяет дороги.')),Expanded(child:ListView.builder(itemCount:line.stops.length,itemBuilder:(ctx,i)=>ListTile(leading:CircleAvatar(child:Text('${i+1}')),title:Text(line.stops[i].name))))]));}
+  @override Widget build(BuildContext context){
+    final points=line.stops.map((s)=>s.point).toList();
+    final color=Theme.of(context).colorScheme.primary;
+    return Scaffold(appBar:AppBar(title:Text(line.title)),body:Column(children:[
+      Expanded(flex:2,child:Stack(children:[
+        FlutterMap(options:MapOptions(initialCenter:points.first,initialZoom:12,initialCameraFit:CameraFit.coordinates(coordinates:points,padding:const EdgeInsets.all(25),maxZoom:15)),children:[
+          TileLayer(urlTemplate:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',userAgentPackageName:'kz.cityway.cityway'),
+          PolylineLayer(polylines:[Polyline(points:points,color:color,strokeWidth:4)]),
+          MarkerLayer(markers:[for(final p in points)Marker(point:p,width:12,height:12,child:CircleAvatar(backgroundColor:color))]),
+        ]),
+        Positioned(bottom:4,right:4,child:Material(color:Colors.white,child:InkWell(onTap:()=>launchUrl(Uri.parse('https://www.openstreetmap.org/copyright')),child:const Text('© OpenStreetMap contributors',style:TextStyle(fontSize:10,color:Colors.black))))),
+      ])),
+      const Padding(padding:EdgeInsets.all(8),child:Text('Схема по остановкам, не точная геометрия дорог или тоннелей.')),
+      Expanded(flex:3,child:ListView.builder(itemCount:line.stops.length,itemBuilder:(ctx,i)=>ListTile(leading:CircleAvatar(child:Text('${i+1}')),title:Text(line.stops[i].name)))),
+    ]));
+  }
 }
