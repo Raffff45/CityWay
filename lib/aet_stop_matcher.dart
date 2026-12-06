@@ -198,7 +198,12 @@ class AetStopMatcher {
           if(pool.isEmpty)continue;
           final nearby=pool.where((candidate)=>anchors.every((a){
             final d=km(a.stop.point,candidate.point);
-            return d>=.02&&d<=.9*a.steps;
+            // Use the same plausible spacing as the consecutive-stop guard
+            // for full names. A tighter radius must not turn two plausible
+            // locations into a falsely unique match. Component guesses
+            // still require tighter geographic evidence.
+            final limit=component ? .9 : 1.8;
+            return d>=.02&&d<=limit*a.steps;
           })).toList();
           final match=locate(nearby,diameter:component ? .1 : .25);
           if(match!=null){picks[i]=match;changed=true;}
