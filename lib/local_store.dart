@@ -1,0 +1,88 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqlite3/sqlite3.dart';
+
+/// Local storage. The old preferences are retained for recovery.
+class LocalStore {
+  LocalStore._(this._db);
+  final Database _db;
+  static const keys = ['name','dark','avatar','onboarded','favorites','visited',
+    'stops','posts','reviews','savedRoutes','osm','guide_interests'];
+  static const collections = ['favorites','visited','stops','posts','reviews',
+    'savedRoutes','osm','guide_interests'];
+
+  static Future<LocalStore> open(SharedPreferences legacy) async {
+    final dir = await getApplicationSupportDirectory();
+    await dir.create(recursive: true);
+    final db = sqlite3.open('${dir.path}${Platform.pathSeparator}cityway.sqlite');
+    try {
+      db.execute('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+      db.execute('CREATE TABLE IF NOT EXISTS entries (collection TEXT NOT NULL, position INTEGER NOT NULL, value TEXT NOT NULL, PRIMARY KEY(collection, position))');
+      final store = LocalStore._(db);
+      if (store._readSetting('_migration_v1') != true) {
+        final old = <String, Object?>{};
+        for (final key in keys) {
+          final value = legacy.get(key);
+          if (value != null) old[key] = value;
+        }
+        store._write({...old, '_migration_v1': true});
+      }
+      return store;
+    } catch (_) {
+      db.dispose();
+      rethrow;
+    }
+  }
+
+  Object? _readSetting(String key) {
+    final rows = _db.select('SELECT value FROM settings WHERE key = ?', [key]);
+    return rows.isEmpty ? null : jsonDecode(rows.first['value'] as String);
+  }
+
+  Object? _read(String key) {
+    if (!collections.contains(key)) return _readSetting(key);
+    final rows = _db.select('SELECT value FROM entries WHERE collection = ? ORDER BY position', [key]);
+    final values = rows.map((r) => jsonDecode(r['value'] as String)).toList();
+    return ['posts','reviews','savedRoutes','osm'].contains(key)
+        ? jsonEncode(values) : values.cast<String>();
+  }
+
+  String? getString(String key) => _read(key) as String?;
+  bool? getBool(String key) => _read(key) as bool?;
+  List<String>? getStringList(String key) => (_read(key) as List?)?.cast<String>();
+
+  void _write(Map<String, Object?> values) {
+    _db.execute('BEGIN IMMEDIATE');
+    try {
+      for (final entry in values.entries) {
+        final key = entry.key;
+        final value = entry.value;
+        if (collections.contains(key)) {
+          final list = value is String ? jsonDecode(value) as List : (value as List? ?? []);
+          _db.execute('DELETE FROM entries WHERE collection = ?', [key]);
+          final stmt = _db.prepare('INSERT INTO entries(collection, position, value) VALUES (?, ?, ?)');
+          try {
+            for (var i = 0; i < list.length; i++) {
+              stmt.execute([key, i, jsonEncode(list[i])]);
+            }
+          } finally {
+            stmt.dispose();
+          }
+        } else {
+          _db.execute('INSERT OR REPLACE INTO settings(key, value) VALUES (?, ?)', [key, jsonEncode(value)]);
+        }
+      }
+      _db.execute('COMMIT');
+    } catch (_) {
+      _db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  void save(Map<String, Object?> values) => _write(values);
+  void setStringList(String key, List<String> value) => _write({key: value});
+  void setBool(String key, bool value) => _write({key: value});
+  void close() => _db.dispose();
+}
