@@ -39,7 +39,7 @@ class JourneyStage {
 }
 
 class RoadRoute {
-  const RoadRoute({required this.points, required this.km, required this.seconds, this.instructions = const [], this.schematic = false, this.stages = const []});
+  const RoadRoute({required this.points, required this.km, required this.seconds, this.instructions = const [], this.schematic = false, this.stages = const [], this.alternatives = const []});
 
   final List<LatLng> points;
   final double km;
@@ -47,6 +47,7 @@ class RoadRoute {
   final List<String> instructions;
   final bool schematic;
   final List<JourneyStage> stages;
+  final List<RoadRoute> alternatives;
 }
 
 /// HTTPS-запрос к Valhalla. Координаты передаются только при запросе маршрута.

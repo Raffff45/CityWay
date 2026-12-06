@@ -14,10 +14,13 @@ class JourneyScreen extends StatefulWidget {
 }
 class _JourneyScreenState extends State<JourneyScreen> {
   int active=-1;
+  int option=0;
+  List<RoadRoute> get options=>[widget.route,...widget.route.alternatives];
+  RoadRoute get selectedRoute=>options[option];
   JourneyRide? highlightedAlternative;
   final scroll=ScrollController();
   final mapController=MapController();
-  List<JourneyStage> get stages=>widget.route.stages;
+  List<JourneyStage> get stages=>selectedRoute.stages;
   bool get navigating=>active>=0&&active<stages.length;
   @override void dispose(){scroll.dispose();mapController.dispose();super.dispose();}
   Color stageColor(JourneyKind kind)=>switch(kind){
@@ -38,6 +41,7 @@ class _JourneyScreenState extends State<JourneyScreen> {
   String distance(double value)=>value<1000?'~${value.round()} м':'~${(value/1000).toStringAsFixed(1)} км';
   String heading(JourneyStage s,int index){
     if(s.kind==JourneyKind.arrival)return 'Прибытие: ${s.to}';
+    if(s.kind==JourneyKind.walk&&s.meters<5)return 'Вы уже у точки «${s.to}»';
     if(s.ride!=null)return 'Садитесь: ${s.ride!.title}';
     if(index>0&&stages[index-1].ride!=null&&index+1<stages.length&&stages[index+1].ride!=null){return 'Перейдите на остановку «${s.to}»';}
     if(index+1<stages.length&&stages[index+1].kind==JourneyKind.arrival){return 'Идите пешком до ${s.to}';}
@@ -53,7 +57,7 @@ class _JourneyScreenState extends State<JourneyScreen> {
   void select(int index){
     setState((){active=index;highlightedAlternative=null;});
     if(index>=0&&index<stages.length){fit(stages[index].points);}
-    else{fit(widget.route.points);}
+    else{fit(selectedRoute.points);}
     if(scroll.hasClients){scroll.animateTo(0,duration:const Duration(milliseconds:250),curve:Curves.easeOut);}
   }
   void focusStage(JourneyStage stage){
@@ -63,6 +67,15 @@ class _JourneyScreenState extends State<JourneyScreen> {
   void focusAlternative(JourneyRide ride){
     setState(()=>highlightedAlternative=ride);
     fit(ride.points);
+  }
+  void chooseOption(int index){
+    setState((){option=index;active=-1;highlightedAlternative=null;});
+    fit(selectedRoute.points);
+    if(scroll.hasClients){scroll.jumpTo(0);}
+  }
+  String optionLabel(RoadRoute route){
+    final refs=route.stages.where((s)=>s.ride!=null).map((s)=>s.ride!.kind==JourneyKind.metro?'Метро':s.ride!.ref).join(' → ');
+    return refs.isEmpty?'Пешком':refs;
   }
   Widget panel(Widget child,{Color? color}){
     final c=Theme.of(context).colorScheme;
@@ -111,7 +124,7 @@ class _JourneyScreenState extends State<JourneyScreen> {
       ]),
       const SizedBox(height:10),
       if(s.kind==JourneyKind.walk)...[
-        Text('${minutes(s.minutes)} · ${distance(s.meters)}',style:TextStyle(color:c.primary,fontWeight:FontWeight.w800)),
+        Text(s.meters<5?'Переход не требуется':'${minutes(s.minutes)} · ${distance(s.meters)}',style:TextStyle(color:c.primary,fontWeight:FontWeight.w800)),
         const SizedBox(height:4),Text('${s.from} → ${s.to}'),
         Text('Расстояние и время пешком ориентировочные; линия на карте схематическая.',style:Theme.of(context).textTheme.bodySmall),
       ],
@@ -129,7 +142,7 @@ class _JourneyScreenState extends State<JourneyScreen> {
     ]),color:active==i?c.surfaceContainerLow:null);
   }
   Widget map(double height){
-    final route=widget.route;
+    final route=selectedRoute;
     final points=route.points;
     if(points.isEmpty)return const SizedBox.shrink();
     return SizedBox(height:height,child:ClipRRect(borderRadius:BorderRadius.circular(20),child:Stack(children:[
@@ -168,13 +181,26 @@ class _JourneyScreenState extends State<JourneyScreen> {
           Padding(padding:const EdgeInsets.fromLTRB(16,4,16,4),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Text(widget.destination,maxLines:1,overflow:TextOverflow.ellipsis,style:Theme.of(context).textTheme.headlineSmall),
         const SizedBox(height:6),
-        Text('${widget.route.schematic?'~':''}${(widget.route.seconds/60).ceil()} мин · ${widget.route.km.toStringAsFixed(1)} км',style:TextStyle(fontSize:25,fontWeight:FontWeight.w800,color:c.primary)),
+        Text('${selectedRoute.schematic?'~':''}${(selectedRoute.seconds/60).ceil()} мин · ${selectedRoute.km.toStringAsFixed(1)} км',style:TextStyle(fontSize:25,fontWeight:FontWeight.w800,color:c.primary)),
         if(!compact&&stages.isNotEmpty)Text('Поездок: $rides · пешком ${distance(walkM)} · пунктов назначения: $transferCount'),
         const SizedBox(height:8),map(mapHeight),
         if(highlightedAlternative!=null)Text('Оранжевый: ${highlightedAlternative!.title} · вариант участка',maxLines:1,overflow:TextOverflow.ellipsis,style:Theme.of(context).textTheme.bodySmall),
           ])),
           Expanded(child:ListView(controller:scroll,padding:const EdgeInsets.fromLTRB(16,4,16,16),children:[
-        if(widget.route.schematic)Text('Схема по остановкам. Время, ожидание и расстояния приблизительные. Нет данных о движении транспорта в реальном времени.',style:Theme.of(context).textTheme.bodySmall),
+        if(options.length>1&&!navigating&&!completed)...[
+          const SizedBox(height:8),Text('Варианты поездки',style:Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height:6),
+          for(var i=0;i<options.length;i++)Padding(padding:const EdgeInsets.only(bottom:6),child:ListTile(
+            shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14),side:BorderSide(color:option==i?c.primary:c.outlineVariant)),
+            selected:option==i,
+            leading:Icon(option==i?Icons.check_circle:Icons.radio_button_unchecked),
+            title:Text(optionLabel(options[i])),
+            subtitle:Text(i==0?'Рекомендуемый вариант':'Альтернативная поездка'),
+            trailing:Text('~${(options[i].seconds/60).ceil()} мин'),
+            onTap:()=>chooseOption(i),
+          )),
+        ],
+        if(selectedRoute.schematic)Text('Схема по остановкам. Время, ожидание и расстояния приблизительные. Нет данных о движении транспорта в реальном времени.',style:Theme.of(context).textTheme.bodySmall),
         if(completed)...[
           const SizedBox(height:16),panel(const Column(children:[Icon(Icons.check_circle_outline,size:44,color:Color(0xff16864b)),Text('Поездка завершена',style:TextStyle(fontWeight:FontWeight.w800,fontSize:22)),Text('Вы вручную отметили все этапы выполненными.')])),
         ]else if(navigating)...[
@@ -189,8 +215,8 @@ class _JourneyScreenState extends State<JourneyScreen> {
             if(i<stages.length-1)const SizedBox(height:10,child:Center(child:VerticalDivider(width:12,thickness:2))),
           ],
           if(stages.isEmpty)...[
-            for(final instruction in widget.route.instructions)ListTile(leading:const Icon(Icons.directions),title:Text(instruction)),
-            if(widget.route.instructions.isEmpty)const Text('Маршрут показан на карте. Пошаговые указания для этого режима пока недоступны.'),
+            for(final instruction in selectedRoute.instructions)ListTile(leading:const Icon(Icons.directions),title:Text(instruction)),
+            if(selectedRoute.instructions.isEmpty)const Text('Маршрут показан на карте. Пошаговые указания для этого режима пока недоступны.'),
           ],
         ],
         const SizedBox(height:16),

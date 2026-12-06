@@ -89,7 +89,7 @@ out center;
   // Station order verified against operator and city announcement, 2026-12-02.
   // Coordinates and routable directions come from OSM rather than invented points.
   static const metroStations=['Райымбек батыра','Жибек Жолы','Алмалы','Абая','Байконур','Театр имени Мухтара Ауэзова','Алатау','Сайран','Москва','Сарыарка','Бауыржан Момышулы','Калкаман'];
-  static double km(LatLng a,LatLng b)=>const Distance().as(LengthUnit.Kilometer,a,b);
+  static double km(LatLng a,LatLng b)=>const Distance(roundResult:false,calculator:Haversine()).distance(a,b)/1000.0;
   static const unknownStopName='Остановка без названия';
   static String? _stopName(Map tags){
     for(final key in ['name:ru','name','official_name:ru','official_name','name:kk','name:en','short_name']){
@@ -265,7 +265,25 @@ out center;
     final lines=await load();
     return compute(_calculate,(origin:origin,destinations:destinations,lines:lines,names:destinationNames));
   }
-  static RoadRoute _calculate(({LatLng origin,List<LatLng> destinations,List<BusLine> lines,List<String> names}) args)=>buildFromLines(args.origin,args.destinations,args.lines,destinationNames:args.names);
+  static RoadRoute _calculate(({LatLng origin,List<LatLng> destinations,List<BusLine> lines,List<String> names}) args)=>buildOptions(args.origin,args.destinations,args.lines,destinationNames:args.names);
+  static RoadRoute buildOptions(LatLng origin,List<LatLng> destinations,List<BusLine> lines,{List<String> destinationNames=const []}){
+    final first=buildFromLines(origin,destinations,lines,destinationNames:destinationNames);
+    final used=first.stages.where((s)=>s.ride!=null).map((s)=>'${s.ride!.kind.name}/${s.ride!.ref}').toSet();
+    final options=<RoadRoute>[];
+    String signature(RoadRoute r)=>r.stages.where((s)=>s.ride!=null).map((s)=>'${s.ride!.kind.name}/${s.ride!.ref}/${s.from}/${s.to}').join('|');
+    final seen=<String>{signature(first)};
+    // Exclude each primary line once to discover genuinely different trips.
+    // Keep only reasonable alternatives, not deliberately long detours.
+    for(final key in used.take(4)){
+      try{
+        final candidate=buildFromLines(origin,destinations,lines.where((l)=>'${l.kind.name}/${l.ref}'!=key).toList(),destinationNames:destinationNames);
+        if(candidate.seconds<=first.seconds*1.8+600&&seen.add(signature(candidate))){options.add(candidate);}
+      }on Exception{continue;}
+    }
+    options.sort((a,b)=>a.seconds.compareTo(b.seconds));
+    return RoadRoute(points:first.points,km:first.km,seconds:first.seconds,instructions:first.instructions,
+      schematic:first.schematic,stages:first.stages,alternatives:List.unmodifiable(options.take(3)));
+  }
   // Search direct trips and trips with one transfer. The transfer grid avoids
   // comparing all pairs of stops repeatedly. Time is an estimate, not a timetable.
   static RoadRoute buildFromLines(LatLng origin,List<LatLng> destinations,List<BusLine> lines,{List<String> destinationNames=const []}){
@@ -300,7 +318,7 @@ out center;
       }
       options.sort((a,b)=>a.minutes.compareTo(b.minutes));
       final seen=<String>{};
-      return options.where((o)=>seen.add(o.ref)).take(4).toList();
+      return options.where((o)=>seen.add(o.ref)).toList();
     }
     final points=<LatLng>[origin];final instructions=<String>[];final stages=<JourneyStage>[];
     double seconds=0;var start=origin;var startName='Моё местоположение';
@@ -314,50 +332,73 @@ out center;
     for(var leg=0;leg<destinations.length;leg++){
       final target=destinations[leg];
       final targetName=leg<destinationNames.length?destinationNames[leg]:'Место ${leg+1}';
-      List<_Ride>? best;double bestScore=double.infinity;
-      final board=<({BusLine line,int index,double distance})>[],exit=<({BusLine line,int index,double distance})>[];
-      for(final l in lines){for(var i=0;i<l.stops.length;i++){
-        final stop=l.stops[i],a=km(start,l.stops[i].point),b=km(target,l.stops[i].point);
-        if(a<=1&&i<l.stops.length-1&&stop.canBoard)board.add((line:l,index:i,distance:a));
-        if(b<=1&&i>0&&stop.canExit)exit.add((line:l,index:i,distance:b));
-      }}
-      board.sort((a,b)=>a.distance.compareTo(b.distance));exit.sort((a,b)=>a.distance.compareTo(b.distance));
-      final boards=board.take(60).toList(),exits=exit.take(60).toList();
-      for(final a in boards){for(final b in exits){
-        if(identical(a.line,b.line)&&a.index<b.index){
-          final score=walk(a.distance+b.distance)+ride(a.line,a.index,b.index);
-          if(score<bestScore){bestScore=score;best=[_Ride(a.line,a.index,b.index)];}
+      List<_Ride>? best;double bestScore=double.infinity;double bestMinutes=double.infinity;
+      // For each direction, keep the best boarding stop for every possible
+      // alighting position, and the best exit for every transfer boarding.
+      // This evaluates all lines without a global nearest-stop cutoff.
+      final grid=<(int,int),List<({BusLine line,int from,int to,double minutes})>>{};
+      final access=<({BusLine line,int from,int to,double minutes})>[];
+      void consider(List<_Ride> rides,double minutes){
+        // Small inconvenience penalty for changing vehicles; do not include
+        // it in the displayed travel time.
+        final score=minutes+(rides.length-1)*4;
+        if(score<bestScore-1e-8||( (score-bestScore).abs()<1e-8&&minutes<bestMinutes)){
+          bestScore=score;bestMinutes=minutes;best=rides;
         }
-      }}
-      final grid=< (int,int),List<({BusLine line,int from,int to,double score})>>{};
-      for(final b in exits){for(var j=0;j<b.index;j++){
-        if(!b.line.stops[j].canBoard)continue;
-        final key=cell(b.line.stops[j].point);
-        (grid[key]??=[]).add((line:b.line,from:j,to:b.index,score:ride(b.line,j,b.index)+walk(b.distance)));
-      }}
-      for(final a in boards){for(var i=a.index+1;i<a.line.stops.length;i++){
-        if(!a.line.stops[i].canExit)continue;
-        final cost=walk(a.distance)+ride(a.line,a.index,i);
-        if(cost>=bestScore)continue;
-        final point=a.line.stops[i].point,key=cell(point);
+      }
+      for(final l in lines){
+        final v=prefix[l]!;
+        final n=l.stops.length;
+        int? boardIndex;double boardBase=double.infinity;
+        for(var i=0;i<n;i++){
+          final stop=l.stops[i];
+          if(boardIndex!=null&&stop.canExit){
+            final duration=boardBase+v[i]/l.kind.speed*60+l.kind.wait;
+            access.add((line:l,from:boardIndex,to:i,minutes:duration));
+            final endDistance=km(stop.point,target);
+            if(endDistance<=1.2){consider([_Ride(l,boardIndex,i)],duration+walk(endDistance));}
+          }
+          final d=km(start,stop.point);
+          if(stop.canBoard&&i<n-1&&d<=1.2){
+            final base=walk(d)-v[i]/l.kind.speed*60;
+            if(base<boardBase){boardBase=base;boardIndex=i;}
+          }
+        }
+        int? exitIndex;double exitBase=double.infinity;
+        for(var i=n-1;i>=0;i--){
+          final stop=l.stops[i];
+          if(exitIndex!=null&&stop.canBoard){
+            final duration=exitBase-v[i]/l.kind.speed*60+l.kind.wait;
+            (grid[cell(stop.point)]??=[]).add((line:l,from:i,to:exitIndex,minutes:duration));
+          }
+          final d=km(target,stop.point);
+          if(stop.canExit&&i>0&&d<=1.2){
+            final base=walk(d)+v[i]/l.kind.speed*60;
+            if(base<exitBase){exitBase=base;exitIndex=i;}
+          }
+        }
+      }
+      for(final a in access){
+        if(a.minutes>=bestScore)continue;
+        final point=a.line.stops[a.to].point,key=cell(point);
         for(var dx=-2;dx<=2;dx++){for(var dy=-2;dy<=2;dy++){
-          for(final b in grid[(key.$1+dx,key.$2+dy)]??const <({BusLine line,int from,int to,double score})>[]){
-            if(identical(a.line,b.line))continue;
+          for(final b in grid[(key.$1+dx,key.$2+dy)]??const <({BusLine line,int from,int to,double minutes})>[]){
+            if(identical(a.line,b.line)||(a.line.kind==b.line.kind&&a.line.ref==b.line.ref))continue;
             final transfer=km(point,b.line.stops[b.from].point);
-            if(transfer>0.25)continue;
-            final score=cost+walk(transfer)+b.score;
-            if(score<bestScore){bestScore=score;best=[_Ride(a.line,a.index,i),_Ride(b.line,b.from,b.to)];}
+            if(transfer>.25)continue;
+            consider([_Ride(a.line,a.from,a.to),_Ride(b.line,b.from,b.to)],a.minutes+walk(transfer)+b.minutes);
           }
         }}
-      }}
+      }
       final direct=km(start,target);
-      if(direct<=1&&(best==null||walk(direct)<=bestScore)){
+      if(direct<=1&&(best==null||walk(direct)<=bestMinutes)){
         points.add(target);seconds+=walk(direct)*60;instructions.add('Пешком около ${(direct*1250).round()} м');
         walkingStage(start,target,startName,targetName);arrival(target,targetName);start=target;startName=targetName;continue;
       }
-      if(best==null)throw Exception('Не найден маршрут по доступным данным OSM (до одной пересадки). Попробуйте другой транспорт.');
+      final chosen=best;
+      if(chosen==null)throw Exception('Не найден маршрут по доступным данным OSM (до одной пересадки). Попробуйте другой транспорт.');
       var previous=start;var previousName=startName;
-      for(final r in best){
+      for(final r in chosen){
         final first=r.stops.first,last=r.stops.last;
         instructions.add('Пешком около ${(km(previous,first.point)*1250).round()} м → ${first.name}');
         walkingStage(previous,first.point,previousName,first.name);
@@ -370,7 +411,7 @@ out center;
       }
       instructions.add('Пешком около ${(km(previous,target)*1250).round()} м до места');
       walkingStage(previous,target,previousName,targetName);arrival(target,targetName);
-      points.add(target);seconds+=bestScore*60;start=target;startName=targetName;
+      points.add(target);seconds+=bestMinutes*60;start=target;startName=targetName;
     }
     double distance=0;for(var i=1;i<points.length;i++){distance+=km(points[i-1],points[i]);}
     return RoadRoute(points:points,km:math.max(0.0,distance),seconds:seconds,instructions:instructions,schematic:true,stages:List.unmodifiable(stages));

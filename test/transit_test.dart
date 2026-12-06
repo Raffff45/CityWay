@@ -5,6 +5,25 @@ import 'package:cityway/transit_service.dart';
 import 'package:cityway/route_service.dart';
 void main(){
   const a=LatLng(43.25,76.90),b=LatLng(43.25,76.92),c=LatLng(43.25,76.94);
+  test('short stop distances are not rounded to zero',(){
+    final d=TransitService.km(a,const LatLng(43.25,76.901));
+    expect(d,greaterThan(.05));
+    expect(d,lessThan(.15));
+  });
+  test('all directions evaluated and full alternative trips are available',(){
+    const origin=LatLng(43.25,76.899);
+    const destination=LatLng(43.25,76.941);
+    const lines=[
+      BusLine('120','Long',[BusStop('A',a),BusStop('Detour',LatLng(43.26,76.92)),BusStop('C',c)]),
+      BusLine('4','Direct',[BusStop('A',a),BusStop('C',c)]),
+      BusLine('6','Alternative',[BusStop('Different A',LatLng(43.2503,76.90)),BusStop('Different C',LatLng(43.2503,76.94))]),
+    ];
+    final result=TransitService.buildOptions(origin,[destination],lines);
+    expect(result.stages.first.meters,greaterThan(50));
+    expect(result.stages.where((s)=>s.ride!=null).first.ride!.ref,'4');
+    expect(result.alternatives,isNotEmpty);
+    expect(result.alternatives.any((r)=>r.stages.any((s)=>s.ride?.ref=='6')),isTrue);
+  });
   test('metro and trolleybus transfer',(){
     const lines=[
       BusLine('A','Metro',[BusStop('A',a),BusStop('B',b)],kind:TransitKind.metro),
