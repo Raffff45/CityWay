@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'transit_service.dart';
+import 'aet_catalog.dart';
 
 IconData transitIcon(TransitKind kind)=>switch(kind){TransitKind.bus=>Icons.directions_bus,TransitKind.trolleybus=>Icons.electric_bolt,TransitKind.metro=>Icons.subway};
 class TransitScreen extends StatefulWidget {
@@ -56,6 +57,11 @@ class _TransitScreenState extends State<TransitScreen>{
             Text('В базе: ${all.length} направлений · Найдено: ${list.length}'),
             if(names.total>0)Text('Названия указаны у ${names.total-names.unnamed} из ${names.total} записей остановок (с учётом повторов).'),
             if(names.unnamed>0)const Text('Остановки без названия сохранены на карте по координатам.'),
+            if(AetCatalog.notice!=null)Text(AetCatalog.notice!),
+            if(TransitService.aetRoutes>0)...[
+              Text('Алматыэлектротранс: ${TransitService.aetRoutes} маршрутов · сопоставлено названий: ${TransitService.aetNames}'),
+              TextButton.icon(onPressed:()=>Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>const _AetDirectory())),icon:const Icon(Icons.list_alt),label:const Text('Списки остановок перевозчика')),
+            ],
             if(TransitService.updatedAt!=null)Text('Обновлено: ${TransitService.updatedAt!.toLocal().toIso8601String().split('T').first}'),
             if(TransitService.loadNotice!=null)Text(TransitService.loadNotice!),
             TextButton.icon(onPressed:()=>launchUrl(Uri.parse('https://www.gov.kz/org/almaty-upt/activities/11208?lang=ru&parentId=11207')),icon:const Icon(Icons.open_in_new,size:17),label:const Text('Реестр перевозчиков Алматы')),
@@ -72,6 +78,27 @@ class _TransitScreenState extends State<TransitScreen>{
         });
       })),
     ]))));
+}
+class _AetDirectory extends StatefulWidget{
+  const _AetDirectory();
+  @override State<_AetDirectory> createState()=>_AetDirectoryState();
+}
+class _AetDirectoryState extends State<_AetDirectory>{
+  String query='';
+  @override Widget build(BuildContext context){
+    final data=AetCatalog.directions.where((d)=>'${d.ref} ${d.destination} ${d.stops.join(' ')}'.toLowerCase().contains(query)).toList();
+    return Scaffold(appBar:AppBar(title:const Text('Алматыэлектротранс')),body:Column(children:[
+      Padding(padding:const EdgeInsets.all(12),child:TextField(onChanged:(v)=>setState(()=>query=v.toLowerCase().trim()),decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Номер или остановка'))),
+      const Padding(padding:EdgeInsets.symmetric(horizontal:12),child:Text('Списки перевозчика без координат. Для навигации используются данные OSM и сопоставленные названия.')),
+      TextButton(onPressed:()=>launchUrl(Uri.parse(AetCatalog.url)),child:const Text('Официальный источник')),
+      Expanded(child:ListView.builder(itemCount:data.length,itemBuilder:(ctx,i){
+        final d=data[i];
+        return ExpansionTile(title:Text('${d.kind=='bus'?'Автобус':'Троллейбус'} №${d.ref}'),subtitle:Text('В сторону: ${d.destination}'),children:[
+          for(var j=0;j<d.stops.length;j++)ListTile(dense:true,leading:Text('${j+1}'),title:Text(d.stops[j])),
+        ]);
+      })),
+    ]));
+  }
 }
 class _MetroStations extends StatelessWidget{
   const _MetroStations();
@@ -97,7 +124,7 @@ class _LineScreen extends StatelessWidget{
         Positioned(bottom:4,right:4,child:Material(color:Colors.white,child:InkWell(onTap:()=>launchUrl(Uri.parse('https://www.openstreetmap.org/copyright')),child:const Text('© OpenStreetMap contributors',style:TextStyle(fontSize:10,color:Colors.black))))),
       ])),
       const Padding(padding:EdgeInsets.all(8),child:Text('Схема по остановкам, не точная геометрия дорог или тоннелей.')),
-      Expanded(flex:3,child:ListView.builder(itemCount:line.stops.length,itemBuilder:(ctx,i)=>ListTile(leading:CircleAvatar(child:Text('${i+1}')),title:Text(line.stops[i].name)))),
+      Expanded(flex:3,child:ListView.builder(itemCount:line.stops.length,itemBuilder:(ctx,i)=>ListTile(leading:CircleAvatar(child:Text('${i+1}')),title:Text(line.stops[i].name),subtitle:line.stops[i].fromAet?const Text('Сопоставлено по списку Алматыэлектротранс'):null))),
     ]));
   }
 }

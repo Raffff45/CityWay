@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'route_service.dart';
+import 'aet_catalog.dart';
 
 enum TransitKind { bus, trolleybus, metro }
 extension TransitKindLabel on TransitKind {
@@ -15,8 +16,8 @@ extension TransitKindLabel on TransitKind {
 class BusStop {
   final String name;
   final LatLng point;
-  final bool canBoard,canExit;
-  const BusStop(this.name,this.point,{this.canBoard=true,this.canExit=true});
+  final bool canBoard,canExit,fromAet;
+  const BusStop(this.name,this.point,{this.canBoard=true,this.canExit=true,this.fromAet=false});
 }
 class BusLine {
   final String ref,name;
@@ -175,6 +176,8 @@ out center;
   }
   static Future<List<BusLine>>? _loading;
   static String? loadNotice;
+  static int aetNames=0;
+  static int aetRoutes=0;
   static ({int total,int unnamed}) stopNameCoverage(List<BusLine> lines){
     final stops=lines.expand((line)=>line.stops).toList();
     return (total:stops.length,unnamed:stops.where((s)=>s.name==unknownStopName).length);
@@ -182,10 +185,32 @@ out center;
   static Map<TransitKind,int> routeCounts(List<BusLine> lines)=> {
     for(final kind in TransitKind.values)kind:lines.where((l)=>l.kind==kind).map((l)=>l.ref.toLowerCase().trim()).toSet().length,
   };
+  static List<BusLine> enrichWithAet(List<BusLine> lines,List<AetDirection> official){
+    final byRoute=<String,List<AetDirection>>{};
+    for(final d in official){(byRoute['${d.kind}/${d.ref.toLowerCase()}']??=[]).add(d);}
+    return lines.map((line){
+      final matches=byRoute['${line.kind.name}/${line.ref.toLowerCase()}']??[];
+      final fixes=AetCatalog.fillNames(line.stops.map((s)=>s.name).toList(),matches,unknown:unknownStopName);
+      if(fixes.isEmpty)return line;
+      return BusLine(line.ref,line.name,[
+        for(var i=0;i<line.stops.length;i++)
+          if(fixes.containsKey(i))BusStop(fixes[i]!,line.stops[i].point,canBoard:line.stops[i].canBoard,canExit:line.stops[i].canExit,fromAet:true)
+          else line.stops[i],
+      ],kind:line.kind);
+    }).toList();
+  }
+  static Future<List<BusLine>> _loadCombined({required bool refresh}) async{
+    final lines=await _load(refresh:refresh);
+    final official=await AetCatalog.load(refresh:refresh);
+    final result=enrichWithAet(lines,official);
+    aetRoutes=official.map((d)=>'${d.kind}/${d.ref}').toSet().length;
+    aetNames=result.expand((l)=>l.stops).where((s)=>s.fromAet).length;
+    return _lines=result;
+  }
   static Future<List<BusLine>> load({bool refresh=false}) {
     final pending=_loading;if(pending!=null)return pending;
     if(!refresh&&_lines!=null)return Future.value(_lines!);
-    final future=_load(refresh:refresh);
+    final future=_loadCombined(refresh:refresh);
     _loading=future;
     return future.whenComplete(()=>_loading=null);
   }
