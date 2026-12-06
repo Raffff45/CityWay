@@ -33,6 +33,10 @@ class _Ride {
   const _Ride(this.line,this.from,this.to);
   List<BusStop> get stops=>line.stops.sublist(from,to+1);
 }
+class TransitUnavailable implements Exception {
+  const TransitUnavailable();
+  @override String toString()=> 'В доступной базе не найден маршрут с максимум двумя пересадками.';
+}
 class TransitService {
   static const _cache='cityway_transit_osm_v4';
   static const _namesPreviousCache='cityway_transit_osm_v3';
@@ -188,11 +192,16 @@ out center;
         if(stops.length>=2){chunks.add(List<BusStop>.of(stops));}
         stops.clear();lastRole=null;lastId=null;
       }
+      // In legacy two-way relations keep the explicitly forward members in
+      // their recorded order. Do not interleave opposite-direction stops.
+      // A missing member marks the sequence partial; the distance guard
+      // below still cuts long gaps.
       for(final m in members){
         final role=(m['role']??'').toString();
+        if(mixed&&_roleDirection(role)=='backward')continue;
         final n=nodes['${m['type']}/${m['ref']}'];
         if(n==null){
-          if(_stopRole(role).isNotEmpty){incomplete=true;flush();}
+          if(_stopRole(role).isNotEmpty){incomplete=true;}
           continue;
         }
         final t=n['tags'] as Map? ?? {};
@@ -200,13 +209,13 @@ out center;
           t['highway']=='bus_stop'||['tram_stop','station','halt','platform'].contains(t['railway']);
         final stopRole=_stopRole(role);
         if(stopRole.isEmpty&&!taggedStop)continue;
-        if(mixed&&_roleDirection(role).isNotEmpty){
-          // Ambiguous two-way legacy members are not safe to route in the
-          // order received. Keep only contiguous unqualified portions.
-          flush();continue;
+        if(mixed&&_roleDirection(role).isEmpty){
+          // Neutral members may belong to either direction. Do not assign
+          // them to a forward trip without explicit evidence.
+          continue;
         }
         final lat=n['lat']??n['center']?['lat'],lon=n['lon']??n['center']?['lon'];
-        if(lat is! num||lon is! num||!lat.isFinite||!lon.isFinite||lat.abs()>90||lon.abs()>180)continue;
+        if(lat is! num||lon is! num||!lat.isFinite||!lon.isFinite||lat.abs()>90||lon.abs()>180){incomplete=true;continue;}
         final p=LatLng(lat.toDouble(),lon.toDouble());
         final area=areaNames['${m['type']}/${m['ref']}'];
         final name=_stopName(t)??(area!=null&&area.length==1?area.single:unknownStopName);
@@ -417,62 +426,57 @@ out center;
       final target=destinations[leg];
       final targetName=leg<destinationNames.length?destinationNames[leg]:'Место ${leg+1}';
       List<_Ride>? best;double bestScore=double.infinity;double bestMinutes=double.infinity;
-      // For each direction, keep the best boarding stop for every possible
-      // alighting position, and the best exit for every transfer boarding.
-      // This evaluates all lines without a global nearest-stop cutoff.
-      final grid=<(int,int),List<({BusLine line,int from,int to,double minutes})>>{};
-      final access=<({BusLine line,int from,int to,double minutes})>[];
+      // Three rounds = at most three vehicles (two transfers). Within each
+      // round scan each directed line in order, using the best previous
+      // arrival at a nearby stop. No invented bus edges.
       void consider(List<_Ride> rides,double minutes){
-        // Small inconvenience penalty for changing vehicles; do not include
-        // it in the displayed travel time.
         final score=minutes+(rides.length-1)*4;
-        if(score<bestScore-1e-8||( (score-bestScore).abs()<1e-8&&minutes<bestMinutes)){
+        if(score<bestScore-1e-8||((score-bestScore).abs()<1e-8&&minutes<bestMinutes)){
           bestScore=score;bestMinutes=minutes;best=rides;
         }
       }
-      for(final l in directions){
-        final v=prefix[l]!;
-        final n=l.stops.length;
-        int? boardIndex;double boardBase=double.infinity;
-        for(var i=0;i<n;i++){
-          final stop=l.stops[i];
-          if(boardIndex!=null&&stop.canExit){
-            final duration=boardBase+v[i]/l.kind.speed*60+l.kind.wait;
-            access.add((line:l,from:boardIndex,to:i,minutes:duration));
-            final endDistance=km(stop.point,target);
-            if(endDistance<=1.2){consider([_Ride(l,boardIndex,i)],duration+walk(endDistance));}
-          }
-          final d=km(start,stop.point);
-          if(stop.canBoard&&i<n-1&&d<=1.2){
-            final base=walk(d)-v[i]/l.kind.speed*60;
-            if(base<boardBase){boardBase=base;boardIndex=i;}
+      var previous=<(int,int),List<({LatLng point,List<_Ride> rides,double minutes})>>{};
+      for(var round=0;round<3;round++){
+        final next=<(int,int),List<({LatLng point,List<_Ride> rides,double minutes})>>{};
+        for(final l in directions){
+          final v=prefix[l]!;
+          int? boardIndex;double boardBase=double.infinity;
+          List<_Ride> boardPath=const [];
+          for(var i=0;i<l.stops.length;i++){
+            final stop=l.stops[i];
+            if(boardIndex!=null&&stop.canExit){
+              final duration=boardBase+v[i]/l.kind.speed*60+l.kind.wait;
+              final path=[...boardPath,_Ride(l,boardIndex,i)];
+              final endDistance=km(stop.point,target);
+              if(endDistance<=1.6){consider(path,duration+walk(endDistance));}
+              if(round<2&&duration<bestScore){
+                (next[cell(stop.point)]??=[]).add((point:stop.point,rides:path,minutes:duration));
+              }
+            }
+            if(!stop.canBoard||i==l.stops.length-1)continue;
+            double access=double.infinity;List<_Ride> path=const [];
+            if(round==0){
+              final d=km(start,stop.point);
+              if(d<=1.6){access=walk(d);}
+            }else{
+              final key=cell(stop.point);
+              for(var dx=-2;dx<=2;dx++){for(var dy=-2;dy<=2;dy++){
+                for(final candidate in previous[(key.$1+dx,key.$2+dy)]??const <({LatLng point,List<_Ride> rides,double minutes})>[]){
+                  final last=candidate.rides.last.line;
+                  if(last.kind==l.kind&&last.ref==l.ref)continue;
+                  final d=km(candidate.point,stop.point);
+                  if(d>.45)continue;
+                  final cost=candidate.minutes+walk(d);
+                  if(cost<access){access=cost;path=candidate.rides;}
+                }
+              }}
+            }
+            final base=access-v[i]/l.kind.speed*60;
+            if(base<boardBase){boardBase=base;boardIndex=i;boardPath=path;}
           }
         }
-        int? exitIndex;double exitBase=double.infinity;
-        for(var i=n-1;i>=0;i--){
-          final stop=l.stops[i];
-          if(exitIndex!=null&&stop.canBoard){
-            final duration=exitBase-v[i]/l.kind.speed*60+l.kind.wait;
-            (grid[cell(stop.point)]??=[]).add((line:l,from:i,to:exitIndex,minutes:duration));
-          }
-          final d=km(target,stop.point);
-          if(stop.canExit&&i>0&&d<=1.2){
-            final base=walk(d)+v[i]/l.kind.speed*60;
-            if(base<exitBase){exitBase=base;exitIndex=i;}
-          }
-        }
-      }
-      for(final a in access){
-        if(a.minutes>=bestScore)continue;
-        final point=a.line.stops[a.to].point,key=cell(point);
-        for(var dx=-2;dx<=2;dx++){for(var dy=-2;dy<=2;dy++){
-          for(final b in grid[(key.$1+dx,key.$2+dy)]??const <({BusLine line,int from,int to,double minutes})>[]){
-            if(identical(a.line,b.line)||(a.line.kind==b.line.kind&&a.line.ref==b.line.ref))continue;
-            final transfer=km(point,b.line.stops[b.from].point);
-            if(transfer>.25)continue;
-            consider([_Ride(a.line,a.from,a.to),_Ride(b.line,b.from,b.to)],a.minutes+walk(transfer)+b.minutes);
-          }
-        }}
+        if(next.isEmpty)break;
+        previous=next;
       }
       final direct=km(start,target);
       if((direct<=1||(best!=null&&direct<=4))&&(best==null||walk(direct)<=bestMinutes)){
@@ -480,7 +484,7 @@ out center;
         walkingStage(start,target,startName,targetName);arrival(target,targetName);start=target;startName=targetName;continue;
       }
       final chosen=best;
-      if(chosen==null)throw Exception('В базе нет связного маршрута с максимум одной пересадкой. Проверьте транспортные данные или выберите пеший маршрут.');
+      if(chosen==null)throw const TransitUnavailable();
       var previous=start;var previousName=startName;
       for(final r in chosen){
         final first=r.stops.first,last=r.stops.last;

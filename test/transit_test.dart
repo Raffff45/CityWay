@@ -133,6 +133,26 @@ void main(){
     ]});
     expect(TransitService.parse(raw).single.stops.map((s)=>s.name).toList(),['A','B','C']);
   });
+  test('three vehicles connect a trip requiring two transfers',(){
+    const p1=LatLng(43.25,76.90),p2=LatLng(43.25,76.93),p3=LatLng(43.25,76.96),p4=LatLng(43.25,76.99);
+    const lines=[
+      BusLine('1','First',[BusStop('A',p1),BusStop('B',p2)]),
+      BusLine('2','Second',[BusStop('B',p2),BusStop('C',p3)]),
+      BusLine('3','Third',[BusStop('C',p3),BusStop('D',p4)]),
+    ];
+    final route=TransitService.buildFromLines(p1,[p4],lines);
+    expect(route.stages.where((s)=>s.ride!=null).map((s)=>s.ride!.ref),['1','2','3']);
+    expect(route.seconds/60,closeTo(route.stages.fold<double>(0,(n,s)=>n+s.minutes),.0001));
+  });
+  test('mixed legacy relation retains only explicitly forward sequence',(){
+    final raw=jsonEncode({'elements':[
+      {'type':'relation','id':10,'tags':{'type':'route','route':'bus','ref':'9'},'members':[{'type':'node','ref':1,'role':'forward_stop'},{'type':'node','ref':4,'role':'backward_stop'},{'type':'node','ref':2,'role':'forward:stop'},{'type':'node','ref':3,'role':'forward_stop'}]},
+      for(var i=1;i<=4;i++){'type':'node','id':i,'lat':43.25,'lon':76.89+i*.01,'tags':{'name':'Stop $i'}},
+    ]});
+    final line=TransitService.parse(raw).single;
+    expect(line.partial,isTrue);
+    expect(line.stops.map((s)=>s.name),['Stop 1','Stop 2','Stop 3']);
+  });
   test('station directory includes Kalkaman',(){
     expect(TransitService.metroStations.length,12);
     expect(TransitService.metroStations.last,'Калкаман');

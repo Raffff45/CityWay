@@ -93,9 +93,23 @@ class _CityWayState extends State<CityWay> {
       final rev=routeRevision;final origin=gps!;final targets=routeStops.toList();
       final points=targets.map((p)=>p.point).toList();
       final names=targets.map(displayName).toList();
-      final result=mode==RouteMode.bus?await TransitService.build(origin,points,destinationNames:names):await RouteService.build(origin:origin,stops:points,mode:mode);
+      RoadRoute result;
+      var actualMode=mode;
+      try{
+        result=mode==RouteMode.bus?await TransitService.build(origin,points,destinationNames:names):await RouteService.build(origin:origin,stops:points,mode:mode);
+      }on TransitUnavailable{
+        if(!mounted||!c.mounted||rev!=routeRevision)return;
+        final walk=await showDialog<bool>(context:c,builder:(ctx)=>AlertDialog(
+          title:const Text('Нет подходящей поездки'),
+          content:const Text('В доступной транспортной базе не найден связный маршрут даже с двумя пересадками. Это не означает, что в городе нет такого автобуса. Построить пеший маршрут по дорогам?'),
+          actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Отмена')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Пешком'))],
+        ));
+        if(walk!=true||!mounted||rev!=routeRevision)return;
+        result=await RouteService.build(origin:origin,stops:points,mode:RouteMode.walking);
+        actualMode=RouteMode.walking;
+      }
       if(!mounted||rev!=routeRevision)return;
-      setState((){road=result;tab=1;selectedPlaceId=null;});
+      setState((){road=result;mode=actualMode;tab=1;selectedPlaceId=null;});
       WidgetsBinding.instance.addPostFrameCallback((_){if(mounted&&tab==1&&road==result)fitRoad();});
       if(result.stages.isNotEmpty&&c.mounted){
         Navigator.of(c).push(MaterialPageRoute<void>(builder:(_)=>JourneyScreen(route:result,destination:names.last,onRouteSelected:selectJourneyRoute)));
