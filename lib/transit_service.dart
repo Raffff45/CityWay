@@ -290,26 +290,45 @@ out center;
 );
 out center;
 ''';
+  // Retry a lightweight query on another endpoint if the expanded
+  // stop index fails. Populate a missing index even on normal startup.
+  static const _stopIndexLight=r'''
+[out:json][timeout:25];
+node["highway"="bus_stop"](43.10,76.70,43.43,77.18);
+out body;
+''';
   static Future<String?> _stopIndex({required bool refresh}) async{
     final prefs=await SharedPreferences.getInstance();
     final cached=prefs.getString(_stopIndexCache);
-    if(!refresh){
-      stopIndexNotice=cached==null?'Расширенная база остановок: нажмите обновление.':'Расширенная база остановок сохранена.';
+    if(!refresh&&cached!=null){
+      stopIndexNotice='Расширенная база остановок сохранена.';
       return cached;
     }
-    try{
-      final r=await http.post(Uri.parse(_endpoints.first),headers:{'User-Agent':'CityWay educational city guide'},body:{'data':_stopIndexQuery}).timeout(const Duration(seconds:50));
-      if(r.statusCode!=200)throw Exception('HTTP ${r.statusCode}');
-      final decoded=jsonDecode(r.body) as Map;
-      final elements=decoded['elements'];
-      if(decoded['remark']!=null||elements is! List||elements.isEmpty)throw const FormatException('Неполный ответ OSM');
-      await prefs.setString(_stopIndexCache,r.body);
-      stopIndexNotice='Расширенная база: ${elements.length} объектов остановок OSM.';
-      return r.body;
-    }catch(e){
-      stopIndexNotice='Расширенная база недоступна: $e. Используются сохранённые координаты.';
-      return cached;
+    Object? lastError;
+    for(final query in [_stopIndexQuery,_stopIndexLight]){
+      for(final endpoint in _endpoints){
+        try{
+          final r=await http.post(Uri.parse(endpoint),headers:{'User-Agent':'CityWay educational city guide','Accept':'application/json'},body:{'data':query}).timeout(Duration(seconds:query==_stopIndexLight?35:50));
+          if(r.statusCode!=200)throw Exception('HTTP ${r.statusCode}');
+          final raw=utf8.decode(r.bodyBytes);
+          final decoded=jsonDecode(raw) as Map;
+          final elements=decoded['elements'];
+          if(decoded['remark']!=null||elements is! List||elements.isEmpty)throw const FormatException('Неполный ответ OSM');
+          if(cached!=null){
+            final old=jsonDecode(cached) as Map;
+            final oldElements=old['elements'];
+            if(oldElements is List&&elements.length<oldElements.length*.85){
+              throw const FormatException('Новая база существенно меньше сохранённой');
+            }
+          }
+          final saved=await prefs.setString(_stopIndexCache,raw);
+          stopIndexNotice='Расширенная база: ${elements.length} объектов остановок OSM. ${query==_stopIndexLight?'Облегчённый источник. ':''}${saved?'Сохранено.':'Ошибка сохранения; данные доступны до перезапуска.'}';
+          return raw;
+        }catch(e){lastError=e;}
+      }
     }
+    stopIndexNotice='Расширенная база недоступна: $lastError. ${cached==null?'Используются только координаты маршрутов OSM.':'Используется сохранённая расширенная база.'}';
+    return cached;
   }
   static List<BusLine> mergeAetSegments(List<BusLine> base,List<MatchedAetSegment> segments){
     final result=[...base];
@@ -339,10 +358,11 @@ out center;
     return result;
   }
   static Future<List<BusLine>> _loadCombined({required bool refresh}) async{
+    final stopFuture=_stopIndex(refresh:refresh);
     final lines=await _load(refresh:refresh);
     final official=await AetCatalog.load(refresh:refresh);
     final base=enrichWithAet(lines,official);
-    final stopRaw=await _stopIndex(refresh:refresh);
+    final stopRaw=await stopFuture;
     final segments=AetStopMatcher.match(routeRaw:_activeRaw,stopRaw:stopRaw,official:official);
     final result=mergeAetSegments(base,segments);
     aetRoutes=official.map((d)=>'${d.kind}/${d.ref}').toSet().length;
@@ -382,18 +402,19 @@ out center;
       try{
         final res=await http.post(Uri.parse(endpoint),headers:{'User-Agent':'CityWay educational prototype/0.5'},body:{'data':query}).timeout(Duration(seconds:query==_query?95:65));
         if(res.statusCode!=200)throw Exception('HTTP ${res.statusCode}');
-        final root=jsonDecode(res.body) as Map;
+        final raw=utf8.decode(res.bodyBytes);
+        final root=jsonDecode(raw) as Map;
         if(root['remark']!=null)throw Exception('OSM вернул неполные данные');
-        final result=await compute(parse,res.body);
+        final result=await compute(parse,raw);
         if(result.isEmpty)throw Exception('Нет транспортных данных');
         final previous=cached??old;
         if(previous!=null&&(routeCounts(result)[TransitKind.bus]??0)<(routeCounts(previous)[TransitKind.bus]??0)*.85){
           throw Exception('Получено существенно меньше маршрутов, чем в сохранённой базе');
         }
-        await prefs.setString(_cache,res.body);
+        await prefs.setString(_cache,raw);
         updatedAt=DateTime.now();
         await prefs.setString('${_cache}_time',updatedAt!.toIso8601String());
-        stale=false;_activeRaw=res.body;if(query==_simpleQuery){loadNotice='Загружена облегчённая база OSM; часть связанных названий может отсутствовать.';}return result;
+        stale=false;_activeRaw=raw;if(query==_simpleQuery){loadNotice='Загружена облегчённая база OSM; часть связанных названий может отсутствовать.';}return result;
       }catch(e){lastError=e;}
       }
     }
