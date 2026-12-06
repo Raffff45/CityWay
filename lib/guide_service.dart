@@ -50,7 +50,7 @@ class GuideService {
   static int visit(String category)=>switch(category){'Рестораны'=>60,'Кофе'=>35,'Культура'=>60,'Отдых'=>75,'Магазины'=>35,_=>40};
 
   static int travel(LatLng from,LatLng to,RouteMode mode){
-    final d=const Distance(roundResult:false).as(LengthUnit.Kilometer,from,to);
+    final d=(const Distance(roundResult:false).distance(from,to)/1000.0);
     final speed=switch(mode){RouteMode.walking=>4.0,RouteMode.driving=>22.0,RouteMode.bus=>15.0};
     if(d<0.05)return 0;
     return (d*1.35/speed*60).ceil()+(mode==RouteMode.bus?12:mode==RouteMode.driving?5:0);
@@ -87,7 +87,7 @@ class GuideService {
       if(best==null)break;
       final chosen=best;
       selected.add(chosen);covered.add(chosen.category);spend+=cost(chosen.category);time+=bestTime;current=chosen.point;
-      candidates.removeWhere((p)=>p.id==chosen.id||(p.name==chosen.name&&const Distance(roundResult:false).as(LengthUnit.Kilometer,p.point,chosen.point)<0.1));
+      candidates.removeWhere((p)=>p.id==chosen.id||(p.name==chosen.name&&const Distance(roundResult:false).distance(p.point,chosen.point)<100));
     }
     return estimate(stops:selected,origin:origin,mode:mode,startMinutes:startMinutes);
   }

@@ -9,7 +9,8 @@ import 'route_service.dart';
 class JourneyScreen extends StatefulWidget {
   final RoadRoute route;
   final String destination;
-  const JourneyScreen({super.key,required this.route,required this.destination});
+  final ValueChanged<RoadRoute>? onRouteSelected;
+  const JourneyScreen({super.key,required this.route,required this.destination,this.onRouteSelected});
   @override State<JourneyScreen> createState()=>_JourneyScreenState();
 }
 class _JourneyScreenState extends State<JourneyScreen> {
@@ -70,7 +71,9 @@ class _JourneyScreenState extends State<JourneyScreen> {
   }
   void chooseOption(int index){
     setState((){option=index;active=-1;highlightedAlternative=null;});
-    fit(selectedRoute.points);
+    final chosen=selectedRoute;
+    widget.onRouteSelected?.call(RoadRoute(points:chosen.points,km:chosen.km,seconds:chosen.seconds,instructions:chosen.instructions,schematic:chosen.schematic,stages:chosen.stages,alternatives:[for(var i=0;i<options.length;i++)if(i!=index)options[i]]));
+    fit(chosen.points);
     if(scroll.hasClients){scroll.jumpTo(0);}
   }
   String optionLabel(RoadRoute route){
@@ -195,7 +198,7 @@ class _JourneyScreenState extends State<JourneyScreen> {
             selected:option==i,
             leading:Icon(option==i?Icons.check_circle:Icons.radio_button_unchecked),
             title:Text(optionLabel(options[i])),
-            subtitle:Text(i==0?'Рекомендуемый вариант':'Альтернативная поездка'),
+            subtitle:Text(i==option?'Выбранный вариант':'Другой вариант'),
             trailing:Text('~${(options[i].seconds/60).ceil()} мин'),
             onTap:()=>chooseOption(i),
           )),
@@ -206,12 +209,12 @@ class _JourneyScreenState extends State<JourneyScreen> {
         ]else if(navigating)...[
           const SizedBox(height:14),Text('Текущий этап ${active+1} из ${stages.length}',style:Theme.of(context).textTheme.titleMedium),
           const SizedBox(height:6),LinearProgressIndicator(value:(active+1)/stages.length),const SizedBox(height:10),
-          stageCard(stages[active],active),
+          KeyedSubtree(key:ValueKey('active-$option-$active'),child:stageCard(stages[active],active)),
           const SizedBox(height:10),TextButton(onPressed:()=>select(-1),child:const Text('Показать все этапы')),
         ]else...[
           const SizedBox(height:14),Text('Маршрут по этапам',style:Theme.of(context).textTheme.titleLarge),const SizedBox(height:10),
           for(var i=0;i<stages.length;i++)...[
-            stageCard(stages[i],i),
+            KeyedSubtree(key:ValueKey('overview-$option-$i'),child:stageCard(stages[i],i)),
             if(i<stages.length-1)const SizedBox(height:10,child:Center(child:VerticalDivider(width:12,thickness:2))),
           ],
           if(stages.isEmpty)...[

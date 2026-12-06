@@ -98,7 +98,7 @@ class _CityWayState extends State<CityWay> {
       setState((){road=result;tab=1;selectedPlaceId=null;});
       WidgetsBinding.instance.addPostFrameCallback((_){if(mounted&&tab==1&&road==result)fitRoad();});
       if(result.stages.isNotEmpty&&c.mounted){
-        Navigator.of(c).push(MaterialPageRoute<void>(builder:(_)=>JourneyScreen(route:result,destination:names.last)));
+        Navigator.of(c).push(MaterialPageRoute<void>(builder:(_)=>JourneyScreen(route:result,destination:names.last,onRouteSelected:selectJourneyRoute)));
       }
     }catch(e){if(c.mounted)notify(c,'Не удалось построить маршрут: $e');}
     finally{if(mounted)setState(()=>routing=false);}
@@ -425,10 +425,15 @@ class _CityWayState extends State<CityWay> {
   void zoomMap(double delta){
     try{final camera=mapController.camera;mapController.move(camera.center,(camera.zoom+delta).clamp(3.0,19.0).toDouble());}catch(_){}
   }
+  void selectJourneyRoute(RoadRoute selected){
+    if(!mounted)return;
+    setState(()=>road=selected);
+    WidgetsBinding.instance.addPostFrameCallback((_){if(mounted&&tab==1&&road==selected)fitRoad();});
+  }
   void routeInstructions(BuildContext c){
     final r=road;if(r==null)return;
     final destination=routeStops.isEmpty?'Пункт назначения':displayName(routeStops.last);
-    Navigator.of(c).push(MaterialPageRoute<void>(builder:(_)=>JourneyScreen(route:r,destination:destination)));
+    Navigator.of(c).push(MaterialPageRoute<void>(builder:(_)=>JourneyScreen(route:r,destination:destination,onRouteSelected:selectJourneyRoute)));
   }
   Widget mapPage(BuildContext c){
     final selected=selectedPlaceId==null?null:find(selectedPlaceId!);

@@ -24,6 +24,35 @@ void main(){
     expect(result.alternatives,isNotEmpty);
     expect(result.alternatives.any((r)=>r.stages.any((s)=>s.ride?.ref=='6')),isTrue);
   });
+  test('four distinct direct lines yield three full alternatives',(){
+    const lines=[
+      BusLine('120','First',[BusStop('A',a),BusStop('C',c)]),
+      BusLine('4','Second',[BusStop('A',a),BusStop('C',c)]),
+      BusLine('6','Third',[BusStop('A',a),BusStop('C',c)]),
+      BusLine('32','Fourth',[BusStop('A',a),BusStop('C',c)]),
+    ];
+    final result=TransitService.buildOptions(a,[c],lines);
+    expect(result.alternatives.length,3);
+    final routes=[result,...result.alternatives];
+    expect(routes.map((r)=>r.stages.firstWhere((s)=>s.ride!=null).ride!.ref).toSet(),{'120','4','6','32'});
+    final reversed=TransitService.buildOptions(a,[c],lines.reversed.toList());
+    expect(reversed.stages.firstWhere((s)=>s.ride!=null).ride!.ref,result.stages.firstWhere((s)=>s.ride!=null).ride!.ref);
+  });
+  test('different close stops are not merged simply because names match',(){
+    final raw=jsonEncode({'elements':[
+      {'type':'relation','id':20,'tags':{'type':'route','route':'bus','ref':'7'},'members':[{'type':'node','ref':1,'role':'stop'},{'type':'node','ref':2,'role':'stop'},{'type':'node','ref':3,'role':'stop'}]},
+      {'type':'node','id':1,'lat':43.25,'lon':76.90,'tags':{'name':'Парк'}},
+      {'type':'node','id':2,'lat':43.25,'lon':76.9004,'tags':{'name':'Парк'}},
+      {'type':'node','id':3,'lat':43.25,'lon':76.94,'tags':{'name':'Музей'}},
+    ]});
+    expect(TransitService.parse(raw).single.stops.length,3);
+  });
+  test('distance and time summary are consistent with stages',(){
+    const lines=[BusLine('4','Bus',[BusStop('A',a),BusStop('C',c)])];
+    final route=TransitService.buildFromLines(const LatLng(43.25,76.899),[const LatLng(43.25,76.941)],lines);
+    expect(route.km*1000,closeTo(route.stages.fold<double>(0,(n,s)=>n+s.meters),.0001));
+    expect(route.seconds/60,closeTo(route.stages.fold<double>(0,(n,s)=>n+s.minutes),.0001));
+  });
   test('metro and trolleybus transfer',(){
     const lines=[
       BusLine('A','Metro',[BusStop('A',a),BusStop('B',b)],kind:TransitKind.metro),

@@ -148,6 +148,7 @@ out center;
       final ref=(tags['ref']??inherited['ref']??(kind==TransitKind.metro?'A':'')).toString().trim();
       if(ref.isEmpty)continue;
       final stops=<BusStop>[];
+      String? lastRole,lastId;
       for(final m in (e['members'] as List? ?? [])){
         final role=(m['role']??'').toString();
         final n=nodes['${m['type']}/${m['ref']}'];if(n==null)continue;
@@ -156,19 +157,24 @@ out center;
           t['highway']=='bus_stop'||['tram_stop','station','halt','platform'].contains(t['railway']);
         if(!role.startsWith('stop')&&!role.startsWith('platform')&&!(role.isEmpty&&taggedStop))continue;
         final lat=n['lat']??n['center']?['lat'],lon=n['lon']??n['center']?['lon'];
-        if(lat is! num||lon is! num)continue;
+        if(lat is! num||lon is! num||!lat.isFinite||!lon.isFinite||lat.abs()>90||lon.abs()>180)continue;
         final p=LatLng(lat.toDouble(),lon.toDouble());
         final area=areaNames['${m['type']}/${m['ref']}'];
         final name=_stopName(t)??(area!=null&&area.length==1?area.single:unknownStopName);
         final stop=BusStop(name,p,canBoard:!role.endsWith('exit_only'),canExit:!role.endsWith('entry_only'));
-        if(stops.isNotEmpty&&km(stops.last.point,p)<0.075&&
-            (stops.last.name==name||stops.last.name=='Остановка без названия'||name=='Остановка без названия')){
+        final id='${m['type']}/${m['ref']}';
+        final pairedRoles=(lastRole?.startsWith('stop')==true&&role.startsWith('platform'))||
+          (lastRole?.startsWith('platform')==true&&role.startsWith('stop'));
+        final matchingArea=area!=null&&area.length==1&&lastId!=null&&
+          areaNames[lastId]?.length==1&&areaNames[lastId]!.single==area.single;
+        if(stops.isNotEmpty&&(lastId==id||((pairedRoles||matchingArea)&&km(stops.last.point,p)<0.075&&
+            (stops.last.name==name||stops.last.name==unknownStopName||name==unknownStopName)))){
           final prev=stops.last;
           stops[stops.length-1]=BusStop(prev.name=='Остановка без названия'?name:prev.name,prev.point,
             canBoard:prev.canBoard&&stop.canBoard,canExit:prev.canExit&&stop.canExit);
-          continue;
+          lastRole=role;lastId=id;continue;
         }
-        stops.add(stop);
+        stops.add(stop);lastRole=role;lastId=id;
       }
       if(stops.length>=2){
         final fingerprint='${kind.name}/$ref/${stops.map((v)=>'${v.point.latitude.toStringAsFixed(5)},${v.point.longitude.toStringAsFixed(5)}:${v.canBoard}:${v.canExit}').join('|')}';
@@ -268,16 +274,32 @@ out center;
   static RoadRoute _calculate(({LatLng origin,List<LatLng> destinations,List<BusLine> lines,List<String> names}) args)=>buildOptions(args.origin,args.destinations,args.lines,destinationNames:args.names);
   static RoadRoute buildOptions(LatLng origin,List<LatLng> destinations,List<BusLine> lines,{List<String> destinationNames=const []}){
     final first=buildFromLines(origin,destinations,lines,destinationNames:destinationNames);
-    final used=first.stages.where((s)=>s.ride!=null).map((s)=>'${s.ride!.kind.name}/${s.ride!.ref}').toSet();
+    String lineKey(BusLine l)=>'${l.kind.name}/${l.ref.toLowerCase().trim()}';
+    Set<String> keys(RoadRoute r)=>r.stages.where((s)=>s.ride!=null).map((s)=>'${s.ride!.kind.name}/${s.ride!.ref.toLowerCase().trim()}').toSet();
+    String signature(RoadRoute r)=>r.stages.where((s)=>s.ride!=null).map((s)=>'${s.ride!.kind.name}/${s.ride!.ref}/${s.ride!.stops.first.point}/${s.ride!.stops.last.point}').join('|');
     final options=<RoadRoute>[];
-    String signature(RoadRoute r)=>r.stages.where((s)=>s.ride!=null).map((s)=>'${s.ride!.kind.name}/${s.ride!.ref}/${s.from}/${s.to}').join('|');
     final seen=<String>{signature(first)};
-    // Exclude each primary line once to discover genuinely different trips.
-    // Keep only reasonable alternatives, not deliberately long detours.
-    for(final key in used.take(4)){
+    final seenExclusions=<String>{};
+    final pending=<Set<String>>[];
+    void enqueue(Set<String> excluded,RoadRoute route){
+      for(final key in keys(route)){
+        final next={...excluded,key};
+        final fingerprint=(next.toList()..sort()).join('|');
+        if(seenExclusions.add(fingerprint)){pending.add(next);}
+      }
+    }
+    enqueue({},first);
+    // Bounded breadth-first search: alternatives themselves can generate new
+    // exclusions, so a direct trip can have more than one alternative.
+    int attempts=0;
+    while(pending.isNotEmpty&&attempts<12&&options.length<6){
+      final excluded=pending.removeAt(0);
+      attempts++;
       try{
-        final candidate=buildFromLines(origin,destinations,lines.where((l)=>'${l.kind.name}/${l.ref}'!=key).toList(),destinationNames:destinationNames);
-        if(candidate.seconds<=first.seconds*1.8+600&&seen.add(signature(candidate))){options.add(candidate);}
+        final candidate=buildFromLines(origin,destinations,lines.where((l)=>!excluded.contains(lineKey(l))).toList(),destinationNames:destinationNames);
+        if(candidate.seconds>first.seconds*1.8+600)continue;
+        if(seen.add(signature(candidate))){options.add(candidate);}
+        enqueue(excluded,candidate);
       }on Exception{continue;}
     }
     options.sort((a,b)=>a.seconds.compareTo(b.seconds));
@@ -287,8 +309,17 @@ out center;
   // Search direct trips and trips with one transfer. The transfer grid avoids
   // comparing all pairs of stops repeatedly. Time is an estimate, not a timetable.
   static RoadRoute buildFromLines(LatLng origin,List<LatLng> destinations,List<BusLine> lines,{List<String> destinationNames=const []}){
+    if(destinations.isEmpty)throw ArgumentError('Не указано место назначения');
+    // Deterministic tie-breaking, independent of the order of OSM relations.
+    final directions=lines.where((l)=>l.stops.length>=2).toList()..sort((a,b){
+      final kind=a.kind.index.compareTo(b.kind.index);
+      if(kind!=0)return kind;
+      final ref=a.ref.compareTo(b.ref);
+      if(ref!=0)return ref;
+      return a.stops.map((s)=>s.point.toString()).join('|').compareTo(b.stops.map((s)=>s.point.toString()).join('|'));
+    });
     final prefix=<BusLine,List<double>>{};
-    for(final l in lines){
+    for(final l in directions){
       final v=<double>[0];for(var i=1;i<l.stops.length;i++){v.add(v.last+km(l.stops[i-1].point,l.stops[i].point));}prefix[l]=v;
     }
     double ride(BusLine l,int a,int b)=>(prefix[l]![b]-prefix[l]![a])/l.kind.speed*60+l.kind.wait;
@@ -303,7 +334,7 @@ out center;
     List<JourneyRide> alternatives(_Ride primary){
       final options=<JourneyRide>[];
       final first=primary.stops.first,last=primary.stops.last;
-      for(final line in lines){
+      for(final line in directions){
         if(line.kind!=primary.line.kind||line.ref==primary.line.ref)continue;
         JourneyRide? candidate;
         for(var i=0;i<line.stops.length-1;i++){
@@ -346,7 +377,7 @@ out center;
           bestScore=score;bestMinutes=minutes;best=rides;
         }
       }
-      for(final l in lines){
+      for(final l in directions){
         final v=prefix[l]!;
         final n=l.stops.length;
         int? boardIndex;double boardBase=double.infinity;
@@ -413,7 +444,7 @@ out center;
       walkingStage(previous,target,previousName,targetName);arrival(target,targetName);
       points.add(target);seconds+=bestMinutes*60;start=target;startName=targetName;
     }
-    double distance=0;for(var i=1;i<points.length;i++){distance+=km(points[i-1],points[i]);}
+    final distance=stages.fold<double>(0,(total,stage)=>total+stage.meters)/1000.0;
     return RoadRoute(points:points,km:math.max(0.0,distance),seconds:seconds,instructions:instructions,schematic:true,stages:List.unmodifiable(stages));
   }
 }
