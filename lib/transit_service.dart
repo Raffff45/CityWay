@@ -68,7 +68,7 @@ class TransitService {
   }
   static Future<RoadRoute> build(LatLng origin,List<LatLng> destinations) async {
     final lines=await load();final prefix=<BusLine,List<double>>{for(final l in lines) l: [0.0]};
-    for(final l in lines){final v=prefix[l]!;for(var i=1;i<l.stops.length;i++)v.add(v.last+km(l.stops[i-1].point,l.stops[i].point));}
+    for(final l in lines){final v=prefix[l]!;for(var i=1;i<l.stops.length;i++){v.add(v.last+km(l.stops[i-1].point,l.stops[i].point));}}
     final points=<LatLng>[origin];final instructions=<String>[];double seconds=0;var start=origin;
     for(final target in destinations){
       List<_Ride>? best;double bestScore=double.infinity;
@@ -107,7 +107,7 @@ class TransitService {
       points.add(target);seconds+=bestScore*60;start=target;
     }
     // Distance from schematic segments, not a street-level route.
-    double distance=0;for(var i=1;i<points.length;i++)distance+=km(points[i-1],points[i]);
+    double distance=0;for(var i=1;i<points.length;i++){distance+=km(points[i-1],points[i]);}
     return RoadRoute(points:points,km:distance,seconds:seconds,instructions:instructions,schematic:true);
   }
 }

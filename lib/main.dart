@@ -81,11 +81,11 @@ class _CityWayState extends State<CityWay> {
   double? rating(Place p){final r=reviews.where((x)=>x['place']==p.id).toList();return r.isEmpty?null:r.fold<double>(0,(s,x)=>s+(x['rating'] as num).toDouble())/r.length;}
   List<Place> get filtered {final q=query.trim().toLowerCase();final list=places.where((p)=>(category=='Все'||p.category==category)&&(!highRating||(rating(p)??0)>=4.7)&&(!onlyFavorites||favorites.contains(p.id))&&(!onlyUnvisited||!visited.contains(p.id))&&(nearbyKm==null||(gps!=null&&distance(p)<=nearbyKm!))&&('${displayName(p)} ${p.name} ${p.address} ${p.description} ${p.data['cuisine']??''}').toLowerCase().contains(q)).toList();list.sort((a,b)=>switch(sort){'Расстояние' when gps!=null=>distance(a).compareTo(distance(b)),'Оценка'=> (rating(b)??0).compareTo(rating(a)??0),_=>a.name.compareTo(b.name)});return list;}
   void notify(BuildContext c,String s){if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(s)));}
-  Future<void> locate(BuildContext c) async {if(locating)return;setState(()=>locating=true);try{if(!await Geolocator.isLocationServiceEnabled())throw Exception('Включите геолокацию');var p=await Geolocator.checkPermission();if(p==LocationPermission.denied)p=await Geolocator.requestPermission();if(p==LocationPermission.denied||p==LocationPermission.deniedForever)throw Exception('Нет разрешения на геолокацию');final pos=await Geolocator.getCurrentPosition(locationSettings:const LocationSettings(accuracy:LocationAccuracy.high,timeLimit:Duration(seconds:15)));if(!mounted)return;setState((){gps=LatLng(pos.latitude,pos.longitude);invalidate();});if(tab==1){try{mapController.move(gps!,14);}catch(_){}}}catch(e){notify(c,'Геолокация недоступна: $e');}finally{if(mounted)setState(()=>locating=false);}}
-  Future<void> loadOsm(BuildContext c) async {if(loadingPlaces)return;setState(()=>loadingPlaces=true);try{const q=r'[out:json][timeout:25];(nwr["amenity"~"^(restaurant|cafe|fast_food|theatre|cinema)$"]["name"](43.19,76.85,43.30,77.02);nwr["leisure"="park"]["name"](43.19,76.85,43.30,77.02);nwr["tourism"="museum"]["name"](43.19,76.85,43.30,77.02);nwr["shop"="supermarket"]["name"](43.19,76.85,43.30,77.02););out center 400;';final res=await http.post(Uri.parse('https://overpass-api.de/api/interpreter'),headers:{'User-Agent':'CityWay educational prototype/0.1','Content-Type':'application/x-www-form-urlencoded'},body:{'data':q}).timeout(const Duration(seconds:45));if(res.statusCode!=200)throw Exception('HTTP ${res.statusCode}');final elements=(jsonDecode(res.body)['elements'] as List);final incoming=<Place>[];final ids=places.map((p)=>p.id).toSet();for(final e in elements){final t=e['tags'] as Map? ?? {};final n=t['name'];final lat=e['lat']??e['center']?['lat'];final lon=e['lon']??e['center']?['lon'];final id='osm/${e['type']}/${e['id']}';if(n is! String||lat is! num||lon is! num||!ids.add(id))continue;final cat=switch(t['amenity']){'restaurant'||'fast_food'=>'Рестораны','cafe'=>'Кофе','theatre'||'cinema'=>'Культура',_=>t['leisure']=='park'?'Парки':t['tourism']=='museum'?'Культура':t['shop']!=null?'Магазины':'Места'};incoming.add(Place({'id':id,'name':n,'lat':lat,'lon':lon,'category':cat,'address':[t['addr:street'],t['addr:housenumber']].whereType<String>().join(' '),'hours':t['opening_hours']??'','cuisine':t['cuisine']??'','description':'Данные OpenStreetMap; сведения могут быть неполными.'}));}change(()=>places.addAll(incoming));notify(c,'Добавлено мест: ${incoming.length}');}catch(e){notify(c,'Каталог недоступен. Попробуйте позже. $e');}finally{if(mounted)setState(()=>loadingPlaces=false);}}
+  Future<void> locate(BuildContext c) async {if(locating)return;setState(()=>locating=true);try{if(!await Geolocator.isLocationServiceEnabled())throw Exception('Включите геолокацию');var p=await Geolocator.checkPermission();if(p==LocationPermission.denied)p=await Geolocator.requestPermission();if(p==LocationPermission.denied||p==LocationPermission.deniedForever)throw Exception('Нет разрешения на геолокацию');final pos=await Geolocator.getCurrentPosition(locationSettings:const LocationSettings(accuracy:LocationAccuracy.high,timeLimit:Duration(seconds:15)));if(!mounted)return;setState((){gps=LatLng(pos.latitude,pos.longitude);invalidate();});if(tab==1){try{mapController.move(gps!,14);}catch(_){}}}catch(e){if(c.mounted)notify(c,'Геолокация недоступна: $e');}finally{if(mounted)setState(()=>locating=false);}}
+  Future<void> loadOsm(BuildContext c) async {if(loadingPlaces)return;setState(()=>loadingPlaces=true);try{const q=r'[out:json][timeout:25];(nwr["amenity"~"^(restaurant|cafe|fast_food|theatre|cinema)$"]["name"](43.19,76.85,43.30,77.02);nwr["leisure"="park"]["name"](43.19,76.85,43.30,77.02);nwr["tourism"="museum"]["name"](43.19,76.85,43.30,77.02);nwr["shop"="supermarket"]["name"](43.19,76.85,43.30,77.02););out center 400;';final res=await http.post(Uri.parse('https://overpass-api.de/api/interpreter'),headers:{'User-Agent':'CityWay educational prototype/0.1','Content-Type':'application/x-www-form-urlencoded'},body:{'data':q}).timeout(const Duration(seconds:45));if(res.statusCode!=200)throw Exception('HTTP ${res.statusCode}');final elements=(jsonDecode(res.body)['elements'] as List);final incoming=<Place>[];final ids=places.map((p)=>p.id).toSet();for(final e in elements){final t=e['tags'] as Map? ?? {};final n=t['name'];final lat=e['lat']??e['center']?['lat'];final lon=e['lon']??e['center']?['lon'];final id='osm/${e['type']}/${e['id']}';if(n is! String||lat is! num||lon is! num||!ids.add(id))continue;final cat=switch(t['amenity']){'restaurant'||'fast_food'=>'Рестораны','cafe'=>'Кофе','theatre'||'cinema'=>'Культура',_=>t['leisure']=='park'?'Парки':t['tourism']=='museum'?'Культура':t['shop']!=null?'Магазины':'Места'};incoming.add(Place({'id':id,'name':n,'lat':lat,'lon':lon,'category':cat,'address':[t['addr:street'],t['addr:housenumber']].whereType<String>().join(' '),'hours':t['opening_hours']??'','cuisine':t['cuisine']??'','description':'Данные OpenStreetMap; сведения могут быть неполными.'}));}if(!mounted)return;change(()=>places.addAll(incoming));if(c.mounted)notify(c,'Добавлено мест: ${incoming.length}');}catch(e){if(c.mounted)notify(c,'Каталог недоступен. Попробуйте позже. $e');}finally{if(mounted)setState(()=>loadingPlaces=false);}}
   Future<void> buildRoute(BuildContext c) async {if(routing||routeStops.isEmpty)return;setState(()=>routing=true);try{if(gps==null){await locate(c);if(gps==null||!mounted)return;}if(routeStops.isEmpty)return;final rev=routeRevision;final origin=gps!;final points=routeStops.map((p)=>p.point).toList();final result=mode==RouteMode.bus?await TransitService.build(origin,points):await RouteService.build(origin:origin,stops:points,mode:mode);if(!mounted||rev!=routeRevision)return;setState((){road=result;tab=1;selectedPlaceId=null;});
-    WidgetsBinding.instance.addPostFrameCallback((_){if(mounted&&tab==1&&road==result)fitRoad();});}catch(e){notify(c,'Не удалось построить маршрут: $e');}finally{if(mounted)setState(()=>routing=false);}}
-  Future<String?> pickPhoto(BuildContext c) async {try{final f=await ImagePicker().pickImage(source:ImageSource.gallery,maxWidth:900,maxHeight:900,imageQuality:70);if(f==null)return null;final b=await f.readAsBytes();if(b.length>1200000){notify(c,'Выберите фото меньше 1,2 МБ');return null;}return base64Encode(b);}catch(e){notify(c,'Не удалось открыть фото');return null;}}
+    WidgetsBinding.instance.addPostFrameCallback((_){if(mounted&&tab==1&&road==result)fitRoad();});}catch(e){if(c.mounted)notify(c,'Не удалось построить маршрут: $e');}finally{if(mounted)setState(()=>routing=false);}}
+  Future<String?> pickPhoto(BuildContext c) async {try{final f=await ImagePicker().pickImage(source:ImageSource.gallery,maxWidth:900,maxHeight:900,imageQuality:70);if(f==null)return null;final b=await f.readAsBytes();if(b.length>1200000){if(c.mounted)notify(c,'Выберите фото меньше 1,2 МБ');return null;}return base64Encode(b);}catch(e){if(c.mounted)notify(c,'Не удалось открыть фото');return null;}}
   Widget welcome(BuildContext c)=>CityOnboarding(onFinish:(newName,interests){
     change((){name=newName;onboarded=true;});
     prefs.setStringList('guide_interests',interests.toList());
@@ -99,8 +99,8 @@ class _CityWayState extends State<CityWay> {
   Future<void> nearby(BuildContext c) async {
     final km=await showModalBottomSheet<double>(context:c,builder:(ctx)=>SafeArea(child:Column(mainAxisSize:MainAxisSize.min,children:[const ListTile(title:Text('Места рядом'),subtitle:Text('Расстояние по прямой от вашего GPS')),
       for(final n in [1.0,3.0,5.0,10.0])ListTile(leading:const Icon(Icons.near_me_outlined),title:Text('До ${n.toInt()} км'),onTap:()=>Navigator.pop(ctx,n)),ListTile(leading:const Icon(Icons.clear),title:const Text('Без ограничения'),onTap:()=>Navigator.pop(ctx,0.0))])));
-    if(km==null||!mounted)return;if(km==0){setState(()=>nearbyKm=null);return;}
-    if(gps==null)await locate(c);if(!mounted||gps==null)return;
+    if(km==null||!mounted||!c.mounted)return;if(km==0){setState(()=>nearbyKm=null);return;}
+    if(gps==null){if(!c.mounted)return;await locate(c);}if(!mounted||gps==null)return;
     setState((){nearbyKm=km;sort='Расстояние';selectedPlaceId=null;});
     if(tab==1){try{mapController.move(gps!,km<=1?15:km<=3?13:12);}catch(_){}}
   }
@@ -109,8 +109,9 @@ class _CityWayState extends State<CityWay> {
     if(routing)return;
     if(stops.isNotEmpty&&(stops.length!=1||stops.first!=p.id)){
       final ok=await showDialog<bool>(context:c,builder:(ctx)=>AlertDialog(title:const Text('Новый маршрут?'),content:const Text('Текущий черновик будет заменён. Сохранённые маршруты останутся.'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Отмена')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Построить'))]));
-      if(ok!=true||!mounted)return;
+      if(ok!=true||!mounted||!c.mounted)return;
     }
+    if(!c.mounted)return;
     change((){stops=[p.id];mode=preferredMode??mode;invalidate();tab=1;});await buildRoute(c);
   }
   IconData transportIcon(RouteMode m)=>switch(m){RouteMode.walking=>Icons.directions_walk,RouteMode.driving=>Icons.directions_car,RouteMode.bus=>Icons.directions_bus};
@@ -157,7 +158,23 @@ class _CityWayState extends State<CityWay> {
     final ok=await showDialog<bool>(context:c,builder:(ctx)=>AlertDialog(title:const Text('Удалить отзыв?'),content:const Text('Ваш текст, оценка и фото будут удалены с устройства.'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Отмена')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Удалить'))]));
     if(ok==true&&mounted)change(()=>reviews.remove(r));
   }
-  Future<void> postDialog(BuildContext c) async {final text=TextEditingController();String? place=places.isEmpty?null:places.first.id;String? image;await showDialog<void>(context:c,builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh)=>AlertDialog(title:const Text('Новое впечатление'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[DropdownButtonFormField<String>(value:place,isExpanded:true,items:[for(final p in places)DropdownMenuItem(value:p.id,child:Text(p.name,overflow:TextOverflow.ellipsis))],onChanged:(v)=>refresh(()=>place=v),decoration:const InputDecoration(labelText:'Место')),TextField(controller:text,maxLength:500,maxLines:4,decoration:const InputDecoration(hintText:'Что вам понравилось?')),if(image!=null)Image.memory(base64Decode(image!),height:100),OutlinedButton.icon(onPressed:()async{final x=await pickPhoto(ctx);if(x!=null&&ctx.mounted)refresh(()=>image=x);},icon:const Icon(Icons.image_outlined),label:const Text('Выбрать фото'))])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Отмена')),FilledButton(onPressed:(){if(text.text.trim().isEmpty||place==null)return;change(()=>posts.insert(0,{'author':name,'place':place,'body':text.text.trim(),'photo':image,'date':DateTime.now().toIso8601String()}));Navigator.pop(ctx);},child:const Text('Сохранить'))])));text.dispose();}
+  Future<void> postDialog(BuildContext c) async {
+    var text='';String? place=places.isEmpty?null:places.first.id;String? image;
+    final result=await showDialog<Map<String,dynamic>>(context:c,builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh)=>AlertDialog(
+      title:const Text('Новое впечатление'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        DropdownButtonFormField<String>(initialValue:place,isExpanded:true,items:[for(final p in places)DropdownMenuItem(value:p.id,child:Text(p.name,overflow:TextOverflow.ellipsis))],onChanged:(v)=>refresh(()=>place=v),decoration:const InputDecoration(labelText:'Место')),
+        TextFormField(initialValue:text,onChanged:(v)=>text=v,maxLength:500,maxLines:4,decoration:const InputDecoration(hintText:'Что вам понравилось?')),
+        if(image!=null)Image.memory(base64Decode(image!),height:100),
+        OutlinedButton.icon(onPressed:()async{final x=await pickPhoto(ctx);if(x!=null&&ctx.mounted)refresh(()=>image=x);},icon:const Icon(Icons.image_outlined),label:const Text('Выбрать фото'))
+      ])),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Отмена')),FilledButton(onPressed:(){
+        if(text.trim().isEmpty||place==null)return;
+        Navigator.pop(ctx,{'author':name,'place':place,'body':text.trim(),'photo':image,'date':DateTime.now().toIso8601String()});
+      },child:const Text('Сохранить'))],
+    )));
+    if(result!=null&&mounted)change(()=>posts.insert(0,result));
+  }
   Future<void> saveRoute(BuildContext c) async {
     var value='Прогулка по Алматы';
     final result=await showDialog<String>(context:c,builder:(ctx)=>AlertDialog(
@@ -322,7 +339,7 @@ class _CityWayState extends State<CityWay> {
         padding:const EdgeInsets.fromLTRB(16,4,16,24),
         itemCount:list.length+2,
         itemBuilder:(ctx,i){
-          if(i==0)return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          if(i==0){return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             if(showHero)...[
               Text('Привет, $name!',maxLines:1,overflow:TextOverflow.ellipsis,style:CityFonts.headline(fontSize:28)),
               muted(c,'Открой новые места своего города'),gap(16),dayHero(c),gap(12),
@@ -340,12 +357,12 @@ class _CityWayState extends State<CityWay> {
               CityChip(label:sort,icon:Icons.sort,secondary:true,onTap:()=>filterDialog(c)),
             ]),gap(12),
             Row(children:[Expanded(child:title(showHero?'Исследуй Алматы':'Результаты')),muted(c,'${list.length} мест')]),gap(12),
-          ]);
-          if(i==list.length+1)return Column(children:[
+          ]);}
+          if(i==list.length+1){return Column(children:[
             if(list.isEmpty)...[const Icon(Icons.search_off,size:42),gap(),const Text('Нет подходящих мест'),TextButton(onPressed:resetFilters,child:const Text('Сбросить фильтры'))],
             TextButton.icon(onPressed:loadingPlaces?null:()=>loadOsm(c),icon:const Icon(Icons.sync),label:Text(loadingPlaces?'Обновляем…':'Обновить каталог OSM')),
             muted(c,'© OpenStreetMap contributors · оценки личные'),
-          ]);
+          ]);}
           return Padding(padding:const EdgeInsets.only(bottom:12),child:placeCard(c,list[i-1]));
         },
       )),
@@ -502,7 +519,7 @@ class _CityWayState extends State<CityWay> {
         Text(name,style:const TextStyle(fontWeight:FontWeight.w800)),muted(c,date??'Личный отзыв'),
       ])),PopupMenuButton<String>(onSelected:(action)async{
         if(action=='edit'&&p!=null){await reviewDialog(c,p);}
-        if(action=='delete'){await deleteReview(c,r);}
+        if(action=='delete'&&c.mounted){await deleteReview(c,r);}
         if(c.mounted)onChanged?.call();
       },itemBuilder:(_)=>[if(p!=null)const PopupMenuItem(value:'edit',child:Text('Изменить')),const PopupMenuItem(value:'delete',child:Text('Удалить'))])]),
       if(showPlace&&p!=null)TextButton(onPressed:()=>detail(c,p),child:Text(displayName(p))),

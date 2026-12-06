@@ -62,7 +62,7 @@ out center 400;''';
     final header = '// OpenStreetMap contributors. ODbL 1.0. https://www.openstreetmap.org/copyright\n// Imported ${DateTime.now().toUtc().toIso8601String()}\n';
     var updatedCat = catText;
     if (!updatedCat.contains(spread)) {
-      updatedCat = "import 'osm_catalog.dart';\n\n" + updatedCat.replaceFirst(declaration, '$declaration\n  $spread');
+      updatedCat = "import 'osm_catalog.dart';\n\n${updatedCat.replaceFirst(declaration, '$declaration\n  $spread')}";
     }
     final updatedMain = mainText.replaceFirst(oldMerge,merge).replaceFirst(oldPersist,newPersist);
     for (final file in [catalog, main, generated]) {
