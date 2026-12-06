@@ -71,6 +71,14 @@ rel["type"="route_master"]["route_master"~"^(bus|trolleybus|subway)$"](43.10,76.
 );
 out center;
 ''';
+  // Lightweight fallback avoids expensive stop-area recursion.
+  static const _simpleQuery=r'''
+[out:json][timeout:55];
+rel["type"="route"]["route"~"^(bus|trolleybus|subway)$"](43.10,76.70,43.43,77.18)->.routes;
+.routes out body;
+(node(r.routes);way(r.routes:"platform");way(r.routes:"platform_entry_only");way(r.routes:"platform_exit_only"););
+out center;
+''';
   static const _endpoints=[
     'https://overpass-api.de/api/interpreter',
     'https://overpass.kumi.systems/api/interpreter',
@@ -227,8 +235,9 @@ out center;
     }
     Object? lastError;
     for(final endpoint in _endpoints){
+      for(final query in [_query,_simpleQuery]){
       try{
-        final res=await http.post(Uri.parse(endpoint),headers:{'User-Agent':'CityWay educational prototype/0.5'},body:{'data':_query}).timeout(const Duration(seconds:95));
+        final res=await http.post(Uri.parse(endpoint),headers:{'User-Agent':'CityWay educational prototype/0.5'},body:{'data':query}).timeout(Duration(seconds:query==_query?95:65));
         if(res.statusCode!=200)throw Exception('HTTP ${res.statusCode}');
         final root=jsonDecode(res.body) as Map;
         if(root['remark']!=null)throw Exception('OSM вернул неполные данные');
@@ -241,12 +250,13 @@ out center;
         await prefs.setString(_cache,res.body);
         updatedAt=DateTime.now();
         await prefs.setString('${_cache}_time',updatedAt!.toIso8601String());
-        stale=false;return _lines=result;
+        stale=false;if(query==_simpleQuery){loadNotice='Загружена облегчённая база OSM; часть связанных названий может отсутствовать.';}return _lines=result;
       }catch(e){lastError=e;}
+      }
     }
     final fallback=_lines??cached??old;
     if(fallback!=null&&fallback.isNotEmpty){
-      stale=true;loadNotice='Обновление недоступно. Показана ранее сохранённая база.';
+      stale=true;loadNotice='OSM: $lastError. Показана ранее сохранённая база.';
       return _lines=fallback;
     }
     throw Exception('Не удалось получить транспортные данные: $lastError');
