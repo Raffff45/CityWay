@@ -6,14 +6,47 @@ import 'package:latlong2/latlong.dart';
 
 enum RouteMode { walking, driving, bus }
 
+enum JourneyKind { walk, bus, trolleybus, metro, arrival }
+
+class JourneyStop {
+  final String name;
+  final LatLng point;
+  const JourneyStop(this.name,this.point);
+}
+
+/// A particular direction with its own ordered stops. Alternatives are not
+/// mixed with the stop sequence or duration of the recommended ride.
+class JourneyRide {
+  final JourneyKind kind;
+  final String ref,title,direction;
+  final List<JourneyStop> stops;
+  final double minutes;
+  const JourneyRide({required this.kind,required this.ref,required this.title,
+    required this.direction,required this.stops,required this.minutes});
+  List<LatLng> get points=>stops.map((s)=>s.point).toList();
+}
+
+class JourneyStage {
+  final JourneyKind kind;
+  final String from,to;
+  final List<LatLng> points;
+  final double minutes,meters;
+  final JourneyRide? ride;
+  final List<JourneyRide> alternatives;
+  const JourneyStage({required this.kind,required this.from,required this.to,
+    required this.points,required this.minutes,required this.meters,
+    this.ride,this.alternatives=const []});
+}
+
 class RoadRoute {
-  const RoadRoute({required this.points, required this.km, required this.seconds, this.instructions = const [], this.schematic = false});
+  const RoadRoute({required this.points, required this.km, required this.seconds, this.instructions = const [], this.schematic = false, this.stages = const []});
 
   final List<LatLng> points;
   final double km;
   final double seconds;
   final List<String> instructions;
   final bool schematic;
+  final List<JourneyStage> stages;
 }
 
 /// HTTPS-запрос к Valhalla. Координаты передаются только при запросе маршрута.

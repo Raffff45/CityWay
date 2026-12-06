@@ -17,6 +17,7 @@ import 'guide_service.dart';
 import 'guide_screen.dart';
 import 'transit_service.dart';
 import 'transit_screen.dart';
+import 'journey_screen.dart';
 import 'design_assets.dart';
 import 'city_theme.dart';
 import 'local_store.dart';
@@ -83,8 +84,25 @@ class _CityWayState extends State<CityWay> {
   void notify(BuildContext c,String s){if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(s)));}
   Future<void> locate(BuildContext c) async {if(locating)return;setState(()=>locating=true);try{if(!await Geolocator.isLocationServiceEnabled())throw Exception('Включите геолокацию');var p=await Geolocator.checkPermission();if(p==LocationPermission.denied)p=await Geolocator.requestPermission();if(p==LocationPermission.denied||p==LocationPermission.deniedForever)throw Exception('Нет разрешения на геолокацию');final pos=await Geolocator.getCurrentPosition(locationSettings:const LocationSettings(accuracy:LocationAccuracy.high,timeLimit:Duration(seconds:15)));if(!mounted)return;setState((){gps=LatLng(pos.latitude,pos.longitude);invalidate();});if(tab==1){try{mapController.move(gps!,14);}catch(_){}}}catch(e){if(c.mounted)notify(c,'Геолокация недоступна: $e');}finally{if(mounted)setState(()=>locating=false);}}
   Future<void> loadOsm(BuildContext c) async {if(loadingPlaces)return;setState(()=>loadingPlaces=true);try{const q=r'[out:json][timeout:25];(nwr["amenity"~"^(restaurant|cafe|fast_food|theatre|cinema)$"]["name"](43.19,76.85,43.30,77.02);nwr["leisure"="park"]["name"](43.19,76.85,43.30,77.02);nwr["tourism"="museum"]["name"](43.19,76.85,43.30,77.02);nwr["shop"="supermarket"]["name"](43.19,76.85,43.30,77.02););out center 400;';final res=await http.post(Uri.parse('https://overpass-api.de/api/interpreter'),headers:{'User-Agent':'CityWay educational prototype/0.1','Content-Type':'application/x-www-form-urlencoded'},body:{'data':q}).timeout(const Duration(seconds:45));if(res.statusCode!=200)throw Exception('HTTP ${res.statusCode}');final elements=(jsonDecode(res.body)['elements'] as List);final incoming=<Place>[];final ids=places.map((p)=>p.id).toSet();for(final e in elements){final t=e['tags'] as Map? ?? {};final n=t['name'];final lat=e['lat']??e['center']?['lat'];final lon=e['lon']??e['center']?['lon'];final id='osm/${e['type']}/${e['id']}';if(n is! String||lat is! num||lon is! num||!ids.add(id))continue;final cat=switch(t['amenity']){'restaurant'||'fast_food'=>'Рестораны','cafe'=>'Кофе','theatre'||'cinema'=>'Культура',_=>t['leisure']=='park'?'Парки':t['tourism']=='museum'?'Культура':t['shop']!=null?'Магазины':'Места'};incoming.add(Place({'id':id,'name':n,'lat':lat,'lon':lon,'category':cat,'address':[t['addr:street'],t['addr:housenumber']].whereType<String>().join(' '),'hours':t['opening_hours']??'','cuisine':t['cuisine']??'','description':'Данные OpenStreetMap; сведения могут быть неполными.'}));}if(!mounted)return;change(()=>places.addAll(incoming));if(c.mounted)notify(c,'Добавлено мест: ${incoming.length}');}catch(e){if(c.mounted)notify(c,'Каталог недоступен. Попробуйте позже. $e');}finally{if(mounted)setState(()=>loadingPlaces=false);}}
-  Future<void> buildRoute(BuildContext c) async {if(routing||routeStops.isEmpty)return;setState(()=>routing=true);try{if(gps==null){await locate(c);if(gps==null||!mounted)return;}if(routeStops.isEmpty)return;final rev=routeRevision;final origin=gps!;final points=routeStops.map((p)=>p.point).toList();final result=mode==RouteMode.bus?await TransitService.build(origin,points):await RouteService.build(origin:origin,stops:points,mode:mode);if(!mounted||rev!=routeRevision)return;setState((){road=result;tab=1;selectedPlaceId=null;});
-    WidgetsBinding.instance.addPostFrameCallback((_){if(mounted&&tab==1&&road==result)fitRoad();});}catch(e){if(c.mounted)notify(c,'Не удалось построить маршрут: $e');}finally{if(mounted)setState(()=>routing=false);}}
+  Future<void> buildRoute(BuildContext c) async {
+    if(routing||routeStops.isEmpty)return;
+    setState(()=>routing=true);
+    try{
+      if(gps==null){await locate(c);if(gps==null||!mounted)return;}
+      if(routeStops.isEmpty)return;
+      final rev=routeRevision;final origin=gps!;final targets=routeStops.toList();
+      final points=targets.map((p)=>p.point).toList();
+      final names=targets.map(displayName).toList();
+      final result=mode==RouteMode.bus?await TransitService.build(origin,points,destinationNames:names):await RouteService.build(origin:origin,stops:points,mode:mode);
+      if(!mounted||rev!=routeRevision)return;
+      setState((){road=result;tab=1;selectedPlaceId=null;});
+      WidgetsBinding.instance.addPostFrameCallback((_){if(mounted&&tab==1&&road==result)fitRoad();});
+      if(result.stages.isNotEmpty&&c.mounted){
+        Navigator.of(c).push(MaterialPageRoute<void>(builder:(_)=>JourneyScreen(route:result,destination:names.last)));
+      }
+    }catch(e){if(c.mounted)notify(c,'Не удалось построить маршрут: $e');}
+    finally{if(mounted)setState(()=>routing=false);}
+  }
   Future<String?> pickPhoto(BuildContext c) async {try{final f=await ImagePicker().pickImage(source:ImageSource.gallery,maxWidth:900,maxHeight:900,imageQuality:70);if(f==null)return null;final b=await f.readAsBytes();if(b.length>1200000){if(c.mounted)notify(c,'Выберите фото меньше 1,2 МБ');return null;}return base64Encode(b);}catch(e){if(c.mounted)notify(c,'Не удалось открыть фото');return null;}}
   Widget welcome(BuildContext c)=>CityOnboarding(onFinish:(newName,interests){
     change((){name=newName;onboarded=true;});
@@ -409,14 +427,8 @@ class _CityWayState extends State<CityWay> {
   }
   void routeInstructions(BuildContext c){
     final r=road;if(r==null)return;
-    showModalBottomSheet<void>(context:c,isScrollControlled:true,builder:(ctx)=>SafeArea(child:FractionallySizedBox(
-      heightFactor:.65,child:ListView(padding:const EdgeInsets.all(20),children:[
-        title('Детали маршрута'),gap(8),Text('${r.km.toStringAsFixed(1)} км · ${(r.seconds/60).ceil()} мин'),
-        if(r.schematic)...[gap(8),muted(ctx,'Схема по остановкам. Время приблизительное, без расписания.')],
-        if(r.instructions.isEmpty)...[gap(16),muted(ctx,'Маршрут показан на карте. Пошаговые указания недоступны для этого режима.')],
-        for(final instruction in r.instructions)ListTile(contentPadding:EdgeInsets.zero,leading:Icon(transportIcon(mode)),title:Text(instruction)),
-      ]),
-    )));
+    final destination=routeStops.isEmpty?'Пункт назначения':displayName(routeStops.last);
+    Navigator.of(c).push(MaterialPageRoute<void>(builder:(_)=>JourneyScreen(route:r,destination:destination)));
   }
   Widget mapPage(BuildContext c){
     final selected=selectedPlaceId==null?null:find(selectedPlaceId!);

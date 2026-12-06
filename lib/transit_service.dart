@@ -99,14 +99,14 @@ class TransitService {
       rethrow;
     }
   }
-  static Future<RoadRoute> build(LatLng origin,List<LatLng> destinations) async{
+  static Future<RoadRoute> build(LatLng origin,List<LatLng> destinations,{List<String> destinationNames=const []}) async{
     final lines=await load();
-    return compute(_calculate,(origin:origin,destinations:destinations,lines:lines));
+    return compute(_calculate,(origin:origin,destinations:destinations,lines:lines,names:destinationNames));
   }
-  static RoadRoute _calculate(({LatLng origin,List<LatLng> destinations,List<BusLine> lines}) args)=>buildFromLines(args.origin,args.destinations,args.lines);
+  static RoadRoute _calculate(({LatLng origin,List<LatLng> destinations,List<BusLine> lines,List<String> names}) args)=>buildFromLines(args.origin,args.destinations,args.lines,destinationNames:args.names);
   // Search direct trips and trips with one transfer. The transfer grid avoids
   // comparing all pairs of stops repeatedly. Time is an estimate, not a timetable.
-  static RoadRoute buildFromLines(LatLng origin,List<LatLng> destinations,List<BusLine> lines){
+  static RoadRoute buildFromLines(LatLng origin,List<LatLng> destinations,List<BusLine> lines,{List<String> destinationNames=const []}){
     final prefix=<BusLine,List<double>>{};
     for(final l in lines){
       final v=<double>[0];for(var i=1;i<l.stops.length;i++){v.add(v.last+km(l.stops[i-1].point,l.stops[i].point));}prefix[l]=v;
@@ -114,8 +114,44 @@ class TransitService {
     double ride(BusLine l,int a,int b)=>(prefix[l]![b]-prefix[l]![a])/l.kind.speed*60+l.kind.wait;
     double walk(double d)=>d*1.25/4.5*60;
     (int,int) cell(LatLng p)=>((p.latitude*400).floor(),(p.longitude*300).floor());
-    final points=<LatLng>[origin];final instructions=<String>[];double seconds=0;var start=origin;
-    for(final target in destinations){
+    JourneyKind journeyKind(TransitKind kind)=>switch(kind){TransitKind.bus=>JourneyKind.bus,TransitKind.trolleybus=>JourneyKind.trolleybus,TransitKind.metro=>JourneyKind.metro};
+    JourneyRide describe(_Ride r)=>JourneyRide(kind:journeyKind(r.line.kind),ref:r.line.ref,title:r.line.title,
+      direction:r.line.stops.last.name,stops:r.stops.map((s)=>JourneyStop(s.name,s.point)).toList(),
+      minutes:ride(r.line,r.from,r.to));
+    String normalized(String s)=>s.trim().toLowerCase().replaceAll('ё','е').replaceAll(RegExp(r'\s+'),' ');
+    bool sameStop(BusStop a,BusStop b)=>normalized(a.name)==normalized(b.name)&&a.name!='Остановка без названия'&&km(a.point,b.point)<=.08;
+    List<JourneyRide> alternatives(_Ride primary){
+      final options=<JourneyRide>[];
+      final first=primary.stops.first,last=primary.stops.last;
+      for(final line in lines){
+        if(line.kind!=primary.line.kind||line.ref==primary.line.ref)continue;
+        JourneyRide? candidate;
+        for(var i=0;i<line.stops.length-1;i++){
+          if(!line.stops[i].canBoard||!sameStop(first,line.stops[i]))continue;
+          for(var j=i+1;j<line.stops.length;j++){
+            if(!line.stops[j].canExit||!sameStop(last,line.stops[j]))continue;
+            final option=describe(_Ride(line,i,j));
+            if(candidate==null||option.minutes<candidate.minutes){candidate=option;}
+          }
+        }
+        if(candidate!=null)options.add(candidate);
+      }
+      options.sort((a,b)=>a.minutes.compareTo(b.minutes));
+      final seen=<String>{};
+      return options.where((o)=>seen.add(o.ref)).take(4).toList();
+    }
+    final points=<LatLng>[origin];final instructions=<String>[];final stages=<JourneyStage>[];
+    double seconds=0;var start=origin;var startName='Моё местоположение';
+    void walkingStage(LatLng a,LatLng b,String from,String to){
+      final d=km(a,b);
+      stages.add(JourneyStage(kind:JourneyKind.walk,from:from,to:to,points:[a,b],minutes:walk(d),meters:d*1250));
+    }
+    void arrival(LatLng p,String name){
+      stages.add(JourneyStage(kind:JourneyKind.arrival,from:name,to:name,points:[p],minutes:0,meters:0));
+    }
+    for(var leg=0;leg<destinations.length;leg++){
+      final target=destinations[leg];
+      final targetName=leg<destinationNames.length?destinationNames[leg]:'Место ${leg+1}';
       List<_Ride>? best;double bestScore=double.infinity;
       final board=<({BusLine line,int index,double distance})>[],exit=<({BusLine line,int index,double distance})>[];
       for(final l in lines){for(var i=0;i<l.stops.length;i++){
@@ -154,20 +190,27 @@ class TransitService {
       }}
       final direct=km(start,target);
       if(direct<=1&&(best==null||walk(direct)<=bestScore)){
-        points.add(target);seconds+=walk(direct)*60;instructions.add('Пешком около ${(direct*1250).round()} м');start=target;continue;
+        points.add(target);seconds+=walk(direct)*60;instructions.add('Пешком около ${(direct*1250).round()} м');
+        walkingStage(start,target,startName,targetName);arrival(target,targetName);start=target;startName=targetName;continue;
       }
       if(best==null)throw Exception('Не найден маршрут по доступным данным OSM (до одной пересадки). Попробуйте другой транспорт.');
-      var previous=start;
+      var previous=start;var previousName=startName;
       for(final r in best){
         final first=r.stops.first,last=r.stops.last;
         instructions.add('Пешком около ${(km(previous,first.point)*1250).round()} м → ${first.name}');
+        walkingStage(previous,first.point,previousName,first.name);
         instructions.add('${r.line.title}: ${first.name} → ${last.name} (${r.to-r.from} ост.)');
-        points.addAll(r.stops.map((s)=>s.point));previous=last.point;
+        final option=describe(r);
+        stages.add(JourneyStage(kind:option.kind,from:first.name,to:last.name,points:option.points,
+          minutes:option.minutes,meters:(prefix[r.line]![r.to]-prefix[r.line]![r.from])*1000,
+          ride:option,alternatives:alternatives(r)));
+        points.addAll(option.points);previous=last.point;previousName=last.name;
       }
       instructions.add('Пешком около ${(km(previous,target)*1250).round()} м до места');
-      points.add(target);seconds+=bestScore*60;start=target;
+      walkingStage(previous,target,previousName,targetName);arrival(target,targetName);
+      points.add(target);seconds+=bestScore*60;start=target;startName=targetName;
     }
     double distance=0;for(var i=1;i<points.length;i++){distance+=km(points[i-1],points[i]);}
-    return RoadRoute(points:points,km:math.max(0.0,distance),seconds:seconds,instructions:instructions,schematic:true);
+    return RoadRoute(points:points,km:math.max(0.0,distance),seconds:seconds,instructions:instructions,schematic:true,stages:List.unmodifiable(stages));
   }
 }
