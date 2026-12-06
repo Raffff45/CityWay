@@ -43,14 +43,22 @@ class _TransitScreenState extends State<TransitScreen>{
         final all=snapshot.data??[];
         if(all.isEmpty&&snapshot.connectionState!=ConnectionState.done)return const Center(child:CircularProgressIndicator());
         if(all.isEmpty&&snapshot.hasError)return Center(child:Padding(padding:const EdgeInsets.all(20),child:Column(mainAxisSize:MainAxisSize.min,children:[const Text('Не удалось загрузить маршруты. Проверьте интернет.'),TextButton(onPressed:()=>setState(()=>data=TransitService.load(refresh:true)),child:const Text('Повторить'))])));
+        final counts=TransitService.routeCounts(all);
         final numeric=RegExp(r'^\d+$').hasMatch(query);
         final list=all.where((l)=>(kind==null||l.kind==kind)&&(!nearby||gps!=null&&distance(l)<=.8)&&(numeric?l.ref.toLowerCase()==query:'${l.ref} ${l.name} ${l.stops.map((s)=>s.name).join(' ')}'.toLowerCase().contains(query))).toList();
         if(nearby&&gps!=null)list.sort((a,b)=>distance(a).compareTo(distance(b)));
         return ListView.builder(itemCount:list.length+1,itemBuilder:(ctx,i){
           if(i==0){return Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            Text('${list.length} направлений',style:Theme.of(context).textTheme.titleLarge),
+            Text('${counts[TransitKind.bus]??0} автобусных маршрутов',style:Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height:5),
+            Text('Троллейбусы: ${counts[TransitKind.trolleybus]??0} · Метро: ${counts[TransitKind.metro]??0}'),
+            Text('В базе: ${all.length} направлений · Найдено: ${list.length}'),
+            if(TransitService.updatedAt!=null)Text('Обновлено: ${TransitService.updatedAt!.toLocal().toIso8601String().split('T').first}'),
+            if(TransitService.loadNotice!=null)Text(TransitService.loadNotice!),
+            TextButton.icon(onPressed:()=>launchUrl(Uri.parse('https://www.gov.kz/org/almaty-upt/activities/11208?lang=ru&parentId=11207')),icon:const Icon(Icons.open_in_new,size:17),label:const Text('Реестр перевозчиков Алматы')),
+            TextButton.icon(onPressed:()=>launchUrl(Uri.parse('https://aet.kz/ru/routes/')),icon:const Icon(Icons.open_in_new,size:17),label:const Text('Схемы маршрутов Алматыэлектротранс')),
             const SizedBox(height:4),Text(TransitService.stale?'Сохранённые данные · обновление необходимо':'Данные OpenStreetMap · покрытие может быть неполным'),
-            const Text('Без точного расписания и GPS транспорта.'),
+            const Text('Число номеров — фактическое покрытие OSM, не гарантия всех действующих городских маршрутов. Без точного расписания и GPS транспорта.'),
             if(snapshot.connectionState!=ConnectionState.done)const LinearProgressIndicator(),
             if(list.isEmpty)const Padding(padding:EdgeInsets.only(top:14),child:Text('Нет подходящих маршрутов в доступном наборе данных.')),
           ]));}

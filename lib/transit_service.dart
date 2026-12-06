@@ -32,9 +32,35 @@ class _Ride {
   List<BusStop> get stops=>line.stops.sublist(from,to+1);
 }
 class TransitService {
-  static const _cache='cityway_transit_osm_v2';
+  static const _cache='cityway_transit_osm_v3';
+  static const _previousCache='cityway_transit_osm_v2';
   static const _oldCache='cityway_bus_osm_v1';
-  static const _query=r'[out:json][timeout:50];rel["type"="route"]["route"~"^(bus|trolleybus|subway)$"](43.10,76.70,43.43,77.18)->.routes;.routes out body;(node(r.routes);way(r.routes:"platform");way(r.routes:"platform_entry_only");way(r.routes:"platform_exit_only"););out center;';
+  // Discover individual route relations AND route masters; load their full
+  // member lists even when a terminus is outside the search rectangle.
+  static const _query=r'''
+[out:json][timeout:85];
+rel["type"="route_master"]["route_master"~"^(bus|trolleybus|subway)$"](43.10,76.70,43.43,77.18)->.masters;
+(
+  rel["type"="route"]["route"~"^(bus|trolleybus|subway)$"](43.10,76.70,43.43,77.18);
+  rel(r.masters)["type"="route"];
+)->.routes;
+.masters out body;
+.routes out body;
+(
+  node(r.routes);
+  way(r.routes:"platform");
+  way(r.routes:"platform_entry_only");
+  way(r.routes:"platform_exit_only");
+  way(r.routes)["public_transport"="platform"];
+  way(r.routes)["highway"="bus_stop"];
+  way(r.routes)["railway"="platform"];
+);
+out center;
+''';
+  static const _endpoints=[
+    'https://overpass-api.de/api/interpreter',
+    'https://overpass.kumi.systems/api/interpreter',
+  ];
   static List<BusLine>? _lines;
   static bool stale=false;
   static DateTime? updatedAt;
@@ -45,25 +71,40 @@ class TransitService {
   static List<BusLine> parse(String raw){
     final elements=(jsonDecode(raw)['elements'] as List).cast<Map>();
     final nodes=<String,Map>{for(final e in elements) '${e['type']}/${e['id']}':e};
-    final lines=<BusLine>[];
+    final masters=<String,Map>{};
     for(final e in elements){
       final tags=e['tags'] as Map? ?? {};
-      final kind=switch(tags['route']){'bus'=>TransitKind.bus,'trolleybus'=>TransitKind.trolleybus,'subway'=>TransitKind.metro,_=>null};
-      if(e['type']!='relation'||kind==null)continue;
-      final ref=(tags['ref']??(kind==TransitKind.metro?'A':'')).toString();
+      if(e['type']!='relation'||tags['type']!='route_master')continue;
+      for(final m in (e['members'] as List? ?? [])){
+        if(m['type']=='relation'){masters.putIfAbsent(m['ref'].toString(),()=>tags);}
+      }
+    }
+    final lines=<BusLine>[];
+    final seenRelations=<String>{};
+    final seenDirections=<String>{};
+    for(final e in elements){
+      final tags=e['tags'] as Map? ?? {};
+      final inherited=masters[e['id'].toString()]??{};
+      if(tags['type']=='route_master')continue;
+      final kind=switch(tags['route']??inherited['route_master']){'bus'=>TransitKind.bus,'trolleybus'=>TransitKind.trolleybus,'subway'=>TransitKind.metro,_=>null};
+      if(e['type']!='relation'||kind==null||!seenRelations.add(e['id'].toString()))continue;
+      final ref=(tags['ref']??inherited['ref']??(kind==TransitKind.metro?'A':'')).toString().trim();
       if(ref.isEmpty)continue;
       final stops=<BusStop>[];
       for(final m in (e['members'] as List? ?? [])){
         final role=(m['role']??'').toString();
-        if(!role.startsWith('stop')&&!role.startsWith('platform'))continue;
         final n=nodes['${m['type']}/${m['ref']}'];if(n==null)continue;
+        final t=n['tags'] as Map? ?? {};
+        final taggedStop=['platform','stop_position','station'].contains(t['public_transport'])||
+          t['highway']=='bus_stop'||['tram_stop','station','halt','platform'].contains(t['railway']);
+        if(!role.startsWith('stop')&&!role.startsWith('platform')&&!(role.isEmpty&&taggedStop))continue;
         final lat=n['lat']??n['center']?['lat'],lon=n['lon']??n['center']?['lon'];
         if(lat is! num||lon is! num)continue;
         final p=LatLng(lat.toDouble(),lon.toDouble());
-        final t=n['tags'] as Map? ?? {};
         final name=(t['name:ru']??t['name']??'Остановка без названия').toString();
         final stop=BusStop(name,p,canBoard:!role.endsWith('exit_only'),canExit:!role.endsWith('entry_only'));
-        if(stops.isNotEmpty&&km(stops.last.point,p)<0.075){
+        if(stops.isNotEmpty&&km(stops.last.point,p)<0.075&&
+            (stops.last.name==name||stops.last.name=='Остановка без названия'||name=='Остановка без названия')){
           final prev=stops.last;
           stops[stops.length-1]=BusStop(prev.name=='Остановка без названия'?name:prev.name,prev.point,
             canBoard:prev.canBoard&&stop.canBoard,canExit:prev.canExit&&stop.canExit);
@@ -71,7 +112,10 @@ class TransitService {
         }
         stops.add(stop);
       }
-      if(stops.length>=2)lines.add(BusLine(ref,(tags['name:ru']??tags['name']??ref).toString(),stops,kind:kind));
+      if(stops.length>=2){
+        final fingerprint='${kind.name}/$ref/${stops.map((v)=>'${v.point.latitude.toStringAsFixed(5)},${v.point.longitude.toStringAsFixed(5)}:${v.canBoard}:${v.canExit}').join('|')}';
+        if(seenDirections.add(fingerprint)){lines.add(BusLine(ref,(tags['name:ru']??tags['name']??inherited['name:ru']??inherited['name']??ref).toString(),stops,kind:kind));}
+      }
     }
     lines.sort((a,b){final k=a.kind.index.compareTo(b.kind.index);if(k!=0)return k;final x=int.tryParse(a.ref),y=int.tryParse(b.ref);return x!=null&&y!=null?x.compareTo(y):a.ref.compareTo(b.ref);});
     return lines;
@@ -80,24 +124,54 @@ class TransitService {
     if(raw==null)return null;
     try{final v=parse(raw);return v.isEmpty?null:v;}catch(_){return null;}
   }
-  static Future<List<BusLine>> load({bool refresh=false}) async{
-    if(!refresh&&_lines!=null)return _lines!;
+  static Future<List<BusLine>>? _loading;
+  static String? loadNotice;
+  static Map<TransitKind,int> routeCounts(List<BusLine> lines)=> {
+    for(final kind in TransitKind.values)kind:lines.where((l)=>l.kind==kind).map((l)=>l.ref.toLowerCase().trim()).toSet().length,
+  };
+  static Future<List<BusLine>> load({bool refresh=false}) {
+    final pending=_loading;if(pending!=null)return pending;
+    if(!refresh&&_lines!=null)return Future.value(_lines!);
+    final future=_load(refresh:refresh);
+    _loading=future;
+    return future.whenComplete(()=>_loading=null);
+  }
+  static Future<List<BusLine>> _load({required bool refresh}) async{
     final prefs=await SharedPreferences.getInstance();
     final cached=_tryParse(prefs.getString(_cache));
-    final old=_tryParse(prefs.getString(_oldCache));
+    final old=_tryParse(prefs.getString(_previousCache))??_tryParse(prefs.getString(_oldCache));
     updatedAt=DateTime.tryParse(prefs.getString('${_cache}_time')??'');
-    if(!refresh&&cached!=null){stale=updatedAt==null||DateTime.now().difference(updatedAt!)>const Duration(days:7);return _lines=cached;}
-    try{
-      final res=await http.post(Uri.parse('https://overpass-api.de/api/interpreter'),headers:{'User-Agent':'CityWay educational prototype/0.4'},body:{'data':_query}).timeout(const Duration(seconds:75));
-      if(res.statusCode!=200)throw Exception('HTTP ${res.statusCode}');
-      final result=await compute(parse,res.body);if(result.isEmpty)throw Exception('Нет транспортных данных');
-      await prefs.setString(_cache,res.body);updatedAt=DateTime.now();await prefs.setString('${_cache}_time',updatedAt!.toIso8601String());
-      stale=false;return _lines=result;
-    }catch(_){
-      final fallback=_lines??cached??old;
-      if(fallback!=null&&fallback.isNotEmpty){stale=true;return _lines=fallback;}
-      rethrow;
+    loadNotice=null;
+    if(!refresh&&cached!=null){
+      stale=updatedAt==null||DateTime.now().difference(updatedAt!)>const Duration(days:7);
+      if(stale)loadNotice='Нажмите обновление, чтобы загрузить свежую базу.';
+      return _lines=cached;
     }
+    Object? lastError;
+    for(final endpoint in _endpoints){
+      try{
+        final res=await http.post(Uri.parse(endpoint),headers:{'User-Agent':'CityWay educational prototype/0.5'},body:{'data':_query}).timeout(const Duration(seconds:95));
+        if(res.statusCode!=200)throw Exception('HTTP ${res.statusCode}');
+        final root=jsonDecode(res.body) as Map;
+        if(root['remark']!=null)throw Exception('OSM вернул неполные данные');
+        final result=await compute(parse,res.body);
+        if(result.isEmpty)throw Exception('Нет транспортных данных');
+        final previous=_lines??cached??old;
+        if(previous!=null&&(routeCounts(result)[TransitKind.bus]??0)<(routeCounts(previous)[TransitKind.bus]??0)*.85){
+          throw Exception('Получено существенно меньше маршрутов, чем в сохранённой базе');
+        }
+        await prefs.setString(_cache,res.body);
+        updatedAt=DateTime.now();
+        await prefs.setString('${_cache}_time',updatedAt!.toIso8601String());
+        stale=false;return _lines=result;
+      }catch(e){lastError=e;}
+    }
+    final fallback=_lines??cached??old;
+    if(fallback!=null&&fallback.isNotEmpty){
+      stale=true;loadNotice='Обновление недоступно. Показана ранее сохранённая база.';
+      return _lines=fallback;
+    }
+    throw Exception('Не удалось получить транспортные данные: $lastError');
   }
   static Future<RoadRoute> build(LatLng origin,List<LatLng> destinations,{List<String> destinationNames=const []}) async{
     final lines=await load();

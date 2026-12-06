@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:cityway/transit_service.dart';
@@ -35,6 +36,20 @@ void main(){
     expect(route.stages.first.kind,JourneyKind.walk);
     expect(route.stages.last.kind,JourneyKind.arrival);
     expect(route.stages.last.to,'Музей');
+  });
+  test('route master supplies number and direction count is distinct',(){
+    final json=jsonEncode({'elements':[
+      {'type':'relation','id':10,'tags':{'type':'route_master','route_master':'bus','ref':'42'},'members':[{'type':'relation','ref':11},{'type':'relation','ref':12}]},
+      {'type':'relation','id':11,'tags':{'type':'route','route':'bus'},'members':[{'type':'node','ref':1,'role':''},{'type':'node','ref':2,'role':'stop'}]},
+      {'type':'relation','id':12,'tags':{'type':'route','route':'bus'},'members':[{'type':'node','ref':2,'role':'stop'},{'type':'node','ref':1,'role':''}]},
+      {'type':'node','id':1,'lat':43.25,'lon':76.9,'tags':{'highway':'bus_stop','name':'A'}},
+      {'type':'node','id':2,'lat':43.25,'lon':76.92,'tags':{'public_transport':'stop_position','name':'B'}},
+    ]});
+    final lines=TransitService.parse(json);
+    expect(lines.length,2);
+    expect(lines.every((l)=>l.ref=='42'),isTrue);
+    expect(TransitService.routeCounts(lines)[TransitKind.bus],1);
+    expect(lines.map((l)=>l.stops.first.name).toSet(),{'A','B'});
   });
   test('station directory includes Kalkaman',(){
     expect(TransitService.metroStations.length,12);
