@@ -106,7 +106,7 @@ class AetStopMatcher {
         lat.abs()>90||lon.abs()>180)continue;
       final candidate=_StopCandidate(entry.key,LatLng(lat.toDouble(),lon.toDouble()),
         t['public_transport']=='platform'||t['highway']=='bus_stop');
-      for(final key in ['name','name:ru','name:kk','name:en','official_name','official_name:ru','official_name:kk','old_name']){
+      for(final key in ['name','name:ru','name:kk','name:en','official_name','official_name:ru','official_name:kk','old_name','alt_name','alt_name:ru','alt_name:kk','short_name','short_name:ru','short_name:kk']){
         for(final alias in (t[key]??'').toString().split(';')){
           final name=normalize(alias);
           if(name.length>=4){(index[name]??={})[entry.key]=candidate;}
@@ -115,9 +115,10 @@ class AetStopMatcher {
         }
       }
     }
+    List<_StopCandidate> lookup(String name)=>
+      (index[normalize(name)]??variants[_variant(name)])?.values.toList()??<_StopCandidate>[];
     List<_StopCandidate> candidatesFor(String name,Set<String> routeMembers){
-      final exact=index[normalize(name)];
-      final all=(exact??variants[_variant(name)])?.values.toList()??<_StopCandidate>[];
+      final all=lookup(name);
       final own=all.where((s)=>routeMembers.contains(s.id)).toList();
       return own.isNotEmpty?own:all;
     }
@@ -158,6 +159,33 @@ class AetStopMatcher {
           return a>=.02&&a<=1.8&&b>=.02&&b<=1.8;
         }).toList();
         picks[i]=locate(nearby);
+      }
+      // Carrier intersection names often differ from a platform's single
+      // street name. Only try component names when full-name matching found
+      // nothing. Require nearby already matched adjacent stops and a unique
+      // geographic cluster. Limit propagation to two passes.
+      for(var pass=0;pass<2;pass++){
+        final prior=List<_StopCandidate?>.of(picks);
+        for(var i=0;i<picks.length;i++){
+          if(picks[i]!=null||candidates[i].isNotEmpty)continue;
+          final name=direction.stops[i];
+          if(!name.contains('/'))continue;
+          final anchors=<_StopCandidate>[
+            if(i>0&&prior[i-1]!=null)prior[i-1]!,
+            if(i+1<prior.length&&prior[i+1]!=null)prior[i+1]!,
+          ];
+          if(anchors.isEmpty)continue;
+          final byId=<String,_StopCandidate>{};
+          for(final part in name.split('/')){
+            for(final candidate in lookup(part)){
+              if(anchors.every((anchor){
+                final d=km(anchor.point,candidate.point);
+                return d>=.05&&d<=.85;
+              })){byId[candidate.id]=candidate;}
+            }
+          }
+          picks[i]=locate(byId.values.toList());
+        }
       }
       var previousIndex=-1;
       for(var i=0;i<direction.stops.length;i++){

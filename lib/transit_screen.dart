@@ -29,7 +29,11 @@ class _TransitScreenState extends State<TransitScreen>{
     }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Геолокация недоступна: $e')));}
     finally{if(mounted)setState(()=>locating=false);}
   }
-  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('Транспорт Алматы'),actions:[IconButton(tooltip:'Обновить данные',onPressed:()=>setState(()=>data=TransitService.load(refresh:true)),icon:const Icon(Icons.refresh))]),
+  void _refresh(){
+    final pending=TransitService.load(refresh:true);
+    setState((){data=pending;});
+  }
+  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('Транспорт Алматы'),actions:[IconButton(tooltip:'Обновить данные',onPressed:_refresh,icon:const Icon(Icons.refresh))]),
     body:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:640),child:Column(children:[
       Padding(padding:const EdgeInsets.fromLTRB(12,8,12,4),child:TextField(onChanged:(v)=>setState(()=>query=v.trim().toLowerCase()),decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Номер маршрута или остановка'))),
       SingleChildScrollView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:12),child:Row(children:[
@@ -43,7 +47,7 @@ class _TransitScreenState extends State<TransitScreen>{
       Expanded(child:FutureBuilder<List<BusLine>>(future:data,builder:(ctx,snapshot){
         final all=snapshot.data??[];
         if(all.isEmpty&&snapshot.connectionState!=ConnectionState.done)return const Center(child:CircularProgressIndicator());
-        if(all.isEmpty&&snapshot.hasError)return Center(child:Padding(padding:const EdgeInsets.all(20),child:Column(mainAxisSize:MainAxisSize.min,children:[const Text('Не удалось загрузить маршруты. Проверьте интернет.'),TextButton(onPressed:()=>setState(()=>data=TransitService.load(refresh:true)),child:const Text('Повторить'))])));
+        if(all.isEmpty&&snapshot.hasError)return Center(child:Padding(padding:const EdgeInsets.all(20),child:Column(mainAxisSize:MainAxisSize.min,children:[const Text('Не удалось загрузить маршруты. Проверьте интернет.'),TextButton(onPressed:_refresh,child:const Text('Повторить'))])));
         final counts=TransitService.routeCounts(all);
         final names=TransitService.stopNameCoverage(all);
         final numeric=RegExp(r'^\d+$').hasMatch(query);

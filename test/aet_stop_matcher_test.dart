@@ -54,6 +54,17 @@ void main(){
     const official=[AetDirection('bus','50','Вокзал',['Парк','Неизвестная А','Неизвестная Б','Неизвестная В','Вокзал'])];
     expect(AetStopMatcher.match(routeRaw:null,stopRaw:data,official:official),isEmpty);
   });
+  test('intersection component is matched only near a known neighbor',(){
+    final data=raw([stop(1,'Крылова',76.90),stop(2,'Розыбакиева',76.905),stop(3,'Розыбакиева',77.0)]);
+    const official=[AetDirection('bus','50','Райымбек',['Крылов к-сі','Райымбек/Розыбакиев'])];
+    final result=AetStopMatcher.match(routeRaw:null,stopRaw:data,official:official);
+    expect(result.single.stops.last.point.longitude,76.905);
+  });
+  test('intersection remains unresolved when nearby sites disagree',(){
+    final data=raw([stop(1,'Крылова',76.90),stop(2,'Розыбакиева',76.905),stop(3,'Розыбакиева',76.908)]);
+    const official=[AetDirection('bus','50','Райымбек',['Крылов к-сі','Райымбек/Розыбакиев'])];
+    expect(AetStopMatcher.match(routeRaw:null,stopRaw:data,official:official),isEmpty);
+  });
   test('opposite official directions retain their own stop order',(){
     final data=raw([stop(1,'Парк',76.90),stop(2,'Вокзал',76.91)]);
     const official=[AetDirection('bus','32','Вокзал',['Парк','Вокзал']),AetDirection('bus','32','Парк',['Вокзал','Парк'])];
