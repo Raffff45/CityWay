@@ -32,7 +32,7 @@ class AetStopMatcher {
     for(final e in replacements.entries){s=s.replaceAll(e.key,e.value);}
     s=s.replaceAll(RegExp(r'[^a-zа-я0-9]+'),' ').trim();
     s=' $s ';
-    for(final phrase in ['к си','д лы','ш а','ы а','ул','улица','проспект','пр','данг','кошеси','мкр','дангылы','микрорайон','киылысы','косеси']){
+    for(final phrase in ['к си','д лы','ш а','ы а','ул','улица','проспект','пр','данг','кошеси','мкр','дангылы','микрорайон','киылысы','косеси','улицы','с о','с у','т у к','т ук','с к','к у','а в','автовокзал','да']){
       s=s.replaceAll(' $phrase ',' ');
     }
     return s.trim();
@@ -41,16 +41,24 @@ class AetStopMatcher {
   // Russian street names frequently use a genitive ending in OSM and
   // a nominative ending in the carrier list. Exact names still win.
   static String _variant(String value){
-    const endings={'ского':'ский','цкого':'цкий','овой':'ова','ова':'ов','ева':'ев','ина':'ин','ына':'ын'};
+    const endings={'ского':'ский','цкого':'цкий','овой':'ова','ова':'ов','ева':'ев','ина':'ин','ына':'ын','батыра':'батыр','хана':'хан'};
     return _words(value).split(' ').map((word){
       for(final e in endings.entries){
-        if(word.length>=e.key.length+3&&word.endsWith(e.key)){
+        if((word.length>=e.key.length+3||word==e.key&&['батыра','хана'].contains(e.key))&&word.endsWith(e.key)){
           return word.substring(0,word.length-e.key.length)+e.value;
         }
       }
       return word;
     }).join();
   }
+  // Landmark aliases used across all services, not route-specific overrides.
+  // Source: AET published stop names and OSM stop names; КазНИВИ is the
+  // Kazakh veterinary research institute on Raiymbek avenue.
+  static const _landmarks=[
+    ['Махима с.о. сауық кешені','Maxima с.о. - сауық кешені','ТРК Максима'],
+    ['Саудакент базары','Рынок Саудакент'],
+    ['ҚазВетҒЗИ','ҚазВҒЗ','КазНИВИ'],
+  ];
   static String routeKey(String kind,String ref)=>'$kind/${ref.trim().toLowerCase()}';
   static List<Map> _elements(String? raw){
     if(raw==null)return [];
@@ -115,20 +123,32 @@ class AetStopMatcher {
         }
       }
     }
-    List<_StopCandidate> lookup(String name)=>
-      (index[normalize(name)]??variants[_variant(name)])?.values.toList()??<_StopCandidate>[];
+    List<_StopCandidate> lookup(String name){
+      final key=normalize(name);
+      final aliases=<String>[name];
+      for(final group in _landmarks){
+        if(group.any((n)=>normalize(n)==key)){aliases.addAll(group);}
+      }
+      final found=<String,_StopCandidate>{};
+      for(final n in aliases){
+        found.addAll(index[normalize(n)]??const <String,_StopCandidate>{});
+        found.addAll(variants[_variant(n)]??const <String,_StopCandidate>{});
+      }
+      return found.values.toList();
+    }
     List<_StopCandidate> candidatesFor(String name,Set<String> routeMembers){
       final all=lookup(name);
       final own=all.where((s)=>routeMembers.contains(s.id)).toList();
       return own.isNotEmpty?own:all;
     }
-    _StopCandidate? locate(List<_StopCandidate> candidates){
+    _StopCandidate? locate(List<_StopCandidate> candidates,{double diameter=.25}){
       if(candidates.isEmpty)return null;
-      // Refuse an ambiguous name if candidate locations are farther apart
-      // than 100 m. Multiple representations of one stop are acceptable.
+      // Same-name opposite-side platforms can be up to 250 m apart at
+      // large junctions. The representative is approximate, not a verified
+      // boarding side. Intersection-component guesses remain stricter.
       for(var i=0;i<candidates.length;i++){
         for(var j=i+1;j<candidates.length;j++){
-          if(km(candidates[i].point,candidates[j].point)>.1)return null;
+          if(km(candidates[i].point,candidates[j].point)>diameter)return null;
         }
       }
       candidates.sort((a,b){
@@ -147,45 +167,43 @@ class AetStopMatcher {
         current.clear();
       }
       final candidates=direction.stops.map((name)=>candidatesFor(name,own)).toList();
-      final picks=candidates.map(locate).toList();
-      // Resolve a repeated name only between two already located neighbors.
-      // If several distinct sites remain possible, keep the gap.
-      for(var i=1;i<picks.length-1;i++){
-        if(picks[i]!=null)continue;
-        final before=picks[i-1],after=picks[i+1];
-        if(before==null||after==null)continue;
-        final nearby=candidates[i].where((candidate){
-          final a=km(before.point,candidate.point),b=km(after.point,candidate.point);
-          return a>=.02&&a<=1.8&&b>=.02&&b<=1.8;
-        }).toList();
-        picks[i]=locate(nearby);
-      }
-      // Carrier intersection names often differ from a platform's single
-      // street name. Only try component names when full-name matching found
-      // nothing. Require nearby already matched adjacent stops and a unique
-      // geographic cluster. Limit propagation to two passes.
-      for(var pass=0;pass<2;pass++){
+      final picks=candidates.map((c)=>locate(c)).toList();
+      // Resolve repeated names by nearby known anchors in the carrier's
+      // own direction, looking at most three positions on either side.
+      // Full names are preferred; intersection components are only fallback.
+      for(var pass=0;pass<4;pass++){
         final prior=List<_StopCandidate?>.of(picks);
+        var changed=false;
         for(var i=0;i<picks.length;i++){
-          if(picks[i]!=null||candidates[i].isNotEmpty)continue;
-          final name=direction.stops[i];
-          if(!name.contains('/'))continue;
-          final anchors=<_StopCandidate>[
-            if(i>0&&prior[i-1]!=null)prior[i-1]!,
-            if(i+1<prior.length&&prior[i+1]!=null)prior[i+1]!,
-          ];
-          if(anchors.isEmpty)continue;
-          final byId=<String,_StopCandidate>{};
-          for(final part in name.split('/')){
-            for(final candidate in lookup(part)){
-              if(anchors.every((anchor){
-                final d=km(anchor.point,candidate.point);
-                return d>=.05&&d<=.85;
-              })){byId[candidate.id]=candidate;}
+          if(picks[i]!=null)continue;
+          final anchors=<({_StopCandidate stop,int steps})>[];
+          for(final sign in [-1,1]){
+            for(var step=1;step<=3;step++){
+              final j=i+sign*step;
+              if(j<0||j>=prior.length)break;
+              final anchor=prior[j];
+              if(anchor!=null){anchors.add((stop:anchor,steps:step));break;}
             }
           }
-          picks[i]=locate(byId.values.toList());
+          if(anchors.isEmpty)continue;
+          var pool=candidates[i];
+          final component=pool.isEmpty&&direction.stops[i].contains('/');
+          if(component){
+            final found=<String,_StopCandidate>{};
+            for(final name in direction.stops[i].split('/')){
+              for(final candidate in lookup(name)){found[candidate.id]=candidate;}
+            }
+            pool=found.values.toList();
+          }
+          if(pool.isEmpty)continue;
+          final nearby=pool.where((candidate)=>anchors.every((a){
+            final d=km(a.stop.point,candidate.point);
+            return d>=.02&&d<=.9*a.steps;
+          })).toList();
+          final match=locate(nearby,diameter:component ? .1 : .25);
+          if(match!=null){picks[i]=match;changed=true;}
         }
+        if(!changed)break;
       }
       var previousIndex=-1;
       for(var i=0;i<direction.stops.length;i++){

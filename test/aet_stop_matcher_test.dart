@@ -65,6 +65,35 @@ void main(){
     const official=[AetDirection('bus','50','Райымбек',['Крылов к-сі','Райымбек/Розыбакиев'])];
     expect(AetStopMatcher.match(routeRaw:null,stopRaw:data,official:official),isEmpty);
   });
+  test('Almaty real stop fixture restores route 50 eastbound on Raiymbek',(){
+    // Public OSM stop coordinates from the December 2026 debug snapshot.
+    Map<String,dynamic> p(int id,String name,double lat,double lon)=>
+      {'type':'node','id':id,'lat':lat,'lon':lon,'tags':{'name':name,'highway':'bus_stop','public_transport':'platform'}};
+    final data=raw([
+      p(8435195118,'Крылова',43.260397,76.8899252),
+      p(8435195119,'Крылова',43.2601548,76.8908967),
+      p(12484004324,'Гончарова',43.2624916,76.8950667),
+      p(8435195120,'Гончарова',43.2621563,76.8964171),
+      p(4441574689,'ТРК Максима',43.2645318,76.9027115),
+      p(8435195122,'Рынок Саудакент',43.2649141,76.9050862),
+      p(8435195123,'КазНИВИ',43.268154,76.9187737),
+      p(3111325697,'Төретай',43.2690128,76.9235223),
+    ]);
+    const official=[AetDirection('bus','50','Айша Бибі',[
+      'Крылов к-сі','Гончаров к-сі','Махима с.о. сауық кешені','Саудакент базары',
+      'Теміржол көпірі','ҚазВетҒЗИ','Төретай к-сі',
+    ])];
+    final matched=AetStopMatcher.match(routeRaw:null,stopRaw:data,official:official);
+    expect(matched.single.stops.length,6);
+    final line=TransitService.mergeAetSegments([],matched).single;
+    final trip=TransitService.buildFromLines(line.stops.first.point,[line.stops.last.point],[line]);
+    final ride=trip.stages.firstWhere((s)=>s.ride!=null).ride!;
+    expect(ride.ref,'50');
+    expect(ride.stops.first.name,'Крылов к-сі');
+    expect(ride.stops.last.name,'Төретай к-сі');
+    expect(trip.km,lessThan(3.1));
+    expect(trip.seconds/60,lessThan(20));
+  });
   test('opposite official directions retain their own stop order',(){
     final data=raw([stop(1,'Парк',76.90),stop(2,'Вокзал',76.91)]);
     const official=[AetDirection('bus','32','Вокзал',['Парк','Вокзал']),AetDirection('bus','32','Парк',['Вокзал','Парк'])];

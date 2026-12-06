@@ -190,6 +190,27 @@ void main(){
     expect(TransitService.buildFromLines(a,[c],lines).stages.firstWhere((s)=>s.ride!=null).ride!.ref,'4');
     expect(TransitService.buildFromLines(a,[c],lines,firstLineKey:'bus/120').stages.firstWhere((s)=>s.ride!=null).ride!.ref,'120');
   });
+  test('graph respects entry-only and exit-only stops',(){
+    const lines=[BusLine('7','Directed',[
+      BusStop('A',a,canExit:false),
+      BusStop('B',b,canBoard:false),
+      BusStop('C',c),
+    ])];
+    final trip=TransitService.buildFromLines(a,[c],lines,maxVehicles:1);
+    expect(trip.stages.firstWhere((s)=>s.ride!=null).ride!.stops.first.name,'A');
+    expect(()=>TransitService.buildFromLines(b,[c],lines,firstLineKey:'bus/7'),throwsException);
+  });
+  test('graph limits transfers and reconstructs all three rides',(){
+    const p=LatLng(43.25,76.96);
+    const lines=[
+      BusLine('1','A-B',[BusStop('A',a),BusStop('B',b)]),
+      BusLine('2','B-C',[BusStop('B',b),BusStop('C',c)]),
+      BusLine('3','C-D',[BusStop('C',c),BusStop('D',p)]),
+    ];
+    final route=TransitService.buildFromLines(a,[p],lines);
+    expect(route.stages.where((s)=>s.ride!=null).map((s)=>s.ride!.ref),['1','2','3']);
+    expect(()=>TransitService.buildFromLines(a,[p],lines,maxVehicles:1),throwsException);
+  });
   test('station directory includes Kalkaman',(){
     expect(TransitService.metroStations.length,12);
     expect(TransitService.metroStations.last,'Калкаман');
