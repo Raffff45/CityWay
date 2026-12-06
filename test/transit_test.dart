@@ -153,6 +153,15 @@ void main(){
     expect(line.partial,isTrue);
     expect(line.stops.map((s)=>s.name),['Stop 1','Stop 2','Stop 3']);
   });
+  test('slower bus remains selectable when walking is faster',(){
+    const lines=[BusLine('4','Detour',[BusStop('A',a),BusStop('Detour',LatLng(43.28,76.91)),BusStop('B',b)])];
+    final route=TransitService.buildOptions(a,[b],lines,destinationNames:['Музей']);
+    expect(route.stages.any((s)=>s.ride?.ref=='4'),isTrue);
+    final walking=route.alternatives.singleWhere((r)=>r.stages.every((s)=>s.ride==null));
+    expect(walking.seconds,lessThan(route.seconds));
+    expect(walking.stages.last.to,'Музей');
+    expect(walking.schematic,isTrue);
+  });
   test('station directory includes Kalkaman',(){
     expect(TransitService.metroStations.length,12);
     expect(TransitService.metroStations.last,'Калкаман');

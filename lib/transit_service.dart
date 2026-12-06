@@ -359,16 +359,32 @@ out center;
       attempts++;
       try{
         final candidate=buildFromLines(origin,destinations,lines.where((l)=>!excluded.contains(lineKey(l))).toList(),destinationNames:destinationNames);
-        if(candidate.seconds>first.seconds*1.8+600)continue;
+        if(keys(candidate).isEmpty||candidate.seconds>first.seconds*1.8+600)continue;
         if(seen.add(signature(candidate))){options.add(candidate);}
         enqueue(excluded,candidate);
       }on Exception{continue;}
+    }
+    // A walking estimate is a separate choice, not a replacement for
+    // the transport itinerary requested by the user.
+    if(destinations.length==1&&keys(first).isNotEmpty){
+      final target=destinations.single;
+      final direct=km(origin,target);
+      final meters=direct*1250;
+      final minutes=meters/1000/4.5*60;
+      if(direct<=4&&minutes*60<first.seconds){
+        final name=destinationNames.isEmpty?'Место 1':destinationNames.first;
+        options.add(RoadRoute(points:[origin,target],km:meters/1000,seconds:minutes*60,
+          schematic:true,instructions:['Пешком около ${meters.round()} м'],stages:[
+            JourneyStage(kind:JourneyKind.walk,from:'Моё местоположение',to:name,points:[origin,target],minutes:minutes,meters:meters),
+            JourneyStage(kind:JourneyKind.arrival,from:name,to:name,points:[target],minutes:0,meters:0),
+          ]));
+      }
     }
     options.sort((a,b)=>a.seconds.compareTo(b.seconds));
     return RoadRoute(points:first.points,km:first.km,seconds:first.seconds,instructions:first.instructions,
       schematic:first.schematic,stages:first.stages,alternatives:List.unmodifiable(options.take(3)));
   }
-  // Search direct trips and trips with one transfer. The transfer grid avoids
+  // Search direct trips and trips with up to two transfers. The transfer grid avoids
   // comparing all pairs of stops repeatedly. Time is an estimate, not a timetable.
   static RoadRoute buildFromLines(LatLng origin,List<LatLng> destinations,List<BusLine> lines,{List<String> destinationNames=const []}){
     if(destinations.isEmpty)throw ArgumentError('Не указано место назначения');
@@ -479,7 +495,7 @@ out center;
         previousRound=next;
       }
       final direct=km(start,target);
-      if((direct<=1||(best!=null&&direct<=4))&&(best==null||walk(direct)<=bestMinutes)){
+      if(best==null&&direct<=1){
         points.add(target);seconds+=walk(direct)*60;instructions.add('Пешком около ${(direct*1250).round()} м');
         walkingStage(start,target,startName,targetName);arrival(target,targetName);start=target;startName=targetName;continue;
       }
