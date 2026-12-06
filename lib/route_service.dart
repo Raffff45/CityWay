@@ -21,8 +21,9 @@ class JourneyRide {
   final String ref,title,direction;
   final List<JourneyStop> stops;
   final double minutes;
+  final bool partial;
   const JourneyRide({required this.kind,required this.ref,required this.title,
-    required this.direction,required this.stops,required this.minutes});
+    required this.direction,required this.stops,required this.minutes,this.partial=false});
   List<LatLng> get points=>stops.map((s)=>s.point).toList();
 }
 

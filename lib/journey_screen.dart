@@ -92,7 +92,7 @@ class _JourneyScreenState extends State<JourneyScreen> {
           child:Text(r.kind==JourneyKind.metro?'Метро ${r.ref}':'№ ${r.ref}',style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w800,fontSize:17))),
         const SizedBox(width:10),Expanded(child:Text(recommended?'Рекомендуемый маршрут':r.title,style:const TextStyle(fontWeight:FontWeight.w700))),
       ]),
-      const SizedBox(height:8),Text('В сторону «${r.direction}»'),
+      const SizedBox(height:8),Text(r.partial?'Доступный участок до «${r.direction}»':'В сторону «${r.direction}»'),
       const SizedBox(height:5),Text('${r.stops.length-1} ост. · ${minutes(r.minutes)} с ожиданием',style:Theme.of(context).textTheme.bodySmall),
       const SizedBox(height:6),
       ExpansionTile(

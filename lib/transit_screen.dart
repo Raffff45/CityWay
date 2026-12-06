@@ -54,7 +54,8 @@ class _TransitScreenState extends State<TransitScreen>{
             Text('${counts[TransitKind.bus]??0} автобусных маршрутов',style:Theme.of(context).textTheme.titleLarge),
             const SizedBox(height:5),
             Text('Троллейбусы: ${counts[TransitKind.trolleybus]??0} · Метро: ${counts[TransitKind.metro]??0}'),
-            Text('В базе: ${all.length} направлений · Найдено: ${list.length}'),
+            Text('В базе: ${all.length} участков и направлений · Найдено: ${list.length}'),
+            if(all.any((l)=>l.partial))Text('Неполных участков: ${all.where((l)=>l.partial).length}. Разрывы не соединяются при построении поездки.'),
             if(names.total>0)Text('Названия указаны у ${names.total-names.unnamed} из ${names.total} записей остановок (с учётом повторов).'),
             if(names.unnamed>0)const Text('Остановки без названия сохранены на карте по координатам.'),
             if(AetCatalog.notice!=null)Text(AetCatalog.notice!),
@@ -72,7 +73,7 @@ class _TransitScreenState extends State<TransitScreen>{
             if(list.isEmpty)const Padding(padding:EdgeInsets.only(top:14),child:Text('Нет подходящих маршрутов в доступном наборе данных.')),
           ]));}
           final l=list[i-1];return Card(margin:const EdgeInsets.symmetric(horizontal:12,vertical:4),child:ListTile(
-            leading:CircleAvatar(child:Icon(transitIcon(l.kind))),title:Text(l.title),subtitle:Text('${l.stops.first.name} → ${l.stops.last.name}\n${l.stops.length} остановок${gps==null?'':' · ~${(distance(l)*1000).round()} м до остановки'}'),
+            leading:CircleAvatar(child:Icon(transitIcon(l.kind))),title:Text(l.partial?'${l.title} · участок':l.title),subtitle:Text('${l.stops.first.name} → ${l.stops.last.name}\n${l.stops.length} остановок${gps==null?'':' · ~${(distance(l)*1000).round()} м до остановки'}'),
             isThreeLine:true,trailing:const Icon(Icons.chevron_right),onTap:()=>Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>_LineScreen(line:l))),
           ));
         });
@@ -123,7 +124,7 @@ class _LineScreen extends StatelessWidget{
         ]),
         Positioned(bottom:4,right:4,child:Material(color:Colors.white,child:InkWell(onTap:()=>launchUrl(Uri.parse('https://www.openstreetmap.org/copyright')),child:const Text('© OpenStreetMap contributors',style:TextStyle(fontSize:10,color:Colors.black))))),
       ])),
-      const Padding(padding:EdgeInsets.all(8),child:Text('Схема по остановкам, не точная геометрия дорог или тоннелей.')),
+      Padding(padding:const EdgeInsets.all(8),child:Text(line.partial?'Неполный участок маршрута. Конечная остановка не подтверждена.':'Схема по остановкам, не точная геометрия дорог или тоннелей.')),
       Expanded(flex:3,child:ListView.builder(itemCount:line.stops.length,itemBuilder:(ctx,i)=>ListTile(leading:CircleAvatar(child:Text('${i+1}')),title:Text(line.stops[i].name),subtitle:line.stops[i].fromAet?const Text('Сопоставлено по списку Алматыэлектротранс'):null))),
     ]));
   }

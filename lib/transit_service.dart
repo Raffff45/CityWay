@@ -23,7 +23,8 @@ class BusLine {
   final String ref,name;
   final List<BusStop> stops;
   final TransitKind kind;
-  const BusLine(this.ref,this.name,this.stops,{this.kind=TransitKind.bus});
+  final bool partial;
+  const BusLine(this.ref,this.name,this.stops,{this.kind=TransitKind.bus,this.partial=false});
   String get title=>kind==TransitKind.metro?'Метро · $ref':'${kind.label} №$ref';
 }
 class _Ride {
@@ -91,6 +92,33 @@ out center;
   static const metroStations=['Райымбек батыра','Жибек Жолы','Алмалы','Абая','Байконур','Театр имени Мухтара Ауэзова','Алатау','Сайран','Москва','Сарыарка','Бауыржан Момышулы','Калкаман'];
   static double km(LatLng a,LatLng b)=>const Distance(roundResult:false,calculator:Haversine()).distance(a,b)/1000.0;
   static const unknownStopName='Остановка без названия';
+  // Large gaps in the urban stop sequence are not verified travel edges.
+  // Keep each known segment, never join disconnected pieces by a straight line.
+  static const maxStopGapKm=4.0;
+  static String _roleDirection(String role){
+    if(role.contains('forward'))return 'forward';
+    if(role.contains('backward'))return 'backward';
+    return '';
+  }
+  static String _stopRole(String role){
+    if(role.contains('platform'))return 'platform';
+    if(role.contains('stop')||role=='station')return 'stop';
+    return '';
+  }
+  static List<BusLine> splitGaps(BusLine line){
+    final pieces=<List<BusStop>>[];
+    var current=<BusStop>[];
+    for(final stop in line.stops){
+      if(current.isNotEmpty&&km(current.last.point,stop.point)>maxStopGapKm){
+        if(current.length>=2){pieces.add(current);}
+        current=<BusStop>[];
+      }
+      current.add(stop);
+    }
+    if(current.length>=2){pieces.add(current);}
+    final partial=line.partial||pieces.length!=1||(pieces.isNotEmpty&&pieces.single.length!=line.stops.length);
+    return [for(final part in pieces)BusLine(line.ref,line.name,part,kind:line.kind,partial:partial)];
+  }
   static String? _stopName(Map tags){
     for(final key in ['name:ru','name','official_name:ru','official_name','name:kk','name:en','short_name']){
       final value=tags[key]?.toString().trim();
@@ -148,14 +176,35 @@ out center;
       final ref=(tags['ref']??inherited['ref']??(kind==TransitKind.metro?'A':'')).toString().trim();
       if(ref.isEmpty)continue;
       final stops=<BusStop>[];
+      final members=(e['members'] as List? ?? []).whereType<Map>().toList();
+      final explicitDirections=members.where((m)=>_stopRole((m['role']??'').toString()).isNotEmpty).map((m)=>_roleDirection((m['role']??'').toString())).where((v)=>v.isNotEmpty).toSet();
+      // PTv1 relations sometimes mix forward/backward members. Do not assume
+      // that their member order gives a complete directed trip.
+      final mixed=explicitDirections.length>1;
+      final chunks=<List<BusStop>>[];
       String? lastRole,lastId;
-      for(final m in (e['members'] as List? ?? [])){
+      bool incomplete=mixed;
+      void flush(){
+        if(stops.length>=2){chunks.add(List<BusStop>.of(stops));}
+        stops.clear();lastRole=null;lastId=null;
+      }
+      for(final m in members){
         final role=(m['role']??'').toString();
-        final n=nodes['${m['type']}/${m['ref']}'];if(n==null)continue;
+        final n=nodes['${m['type']}/${m['ref']}'];
+        if(n==null){
+          if(_stopRole(role).isNotEmpty){incomplete=true;flush();}
+          continue;
+        }
         final t=n['tags'] as Map? ?? {};
         final taggedStop=['platform','stop_position','station'].contains(t['public_transport'])||
           t['highway']=='bus_stop'||['tram_stop','station','halt','platform'].contains(t['railway']);
-        if(!role.startsWith('stop')&&!role.startsWith('platform')&&!(role.isEmpty&&taggedStop))continue;
+        final stopRole=_stopRole(role);
+        if(stopRole.isEmpty&&!taggedStop)continue;
+        if(mixed&&_roleDirection(role).isNotEmpty){
+          // Ambiguous two-way legacy members are not safe to route in the
+          // order received. Keep only contiguous unqualified portions.
+          flush();continue;
+        }
         final lat=n['lat']??n['center']?['lat'],lon=n['lon']??n['center']?['lon'];
         if(lat is! num||lon is! num||!lat.isFinite||!lon.isFinite||lat.abs()>90||lon.abs()>180)continue;
         final p=LatLng(lat.toDouble(),lon.toDouble());
@@ -163,8 +212,8 @@ out center;
         final name=_stopName(t)??(area!=null&&area.length==1?area.single:unknownStopName);
         final stop=BusStop(name,p,canBoard:!role.endsWith('exit_only'),canExit:!role.endsWith('entry_only'));
         final id='${m['type']}/${m['ref']}';
-        final pairedRoles=(lastRole?.startsWith('stop')==true&&role.startsWith('platform'))||
-          (lastRole?.startsWith('platform')==true&&role.startsWith('stop'));
+        final currentRole=stopRole.isNotEmpty?stopRole:(t['public_transport']=='stop_position'?'stop':'platform');
+        final pairedRoles=(lastRole=='stop'&&currentRole=='platform')||(lastRole=='platform'&&currentRole=='stop');
         final matchingArea=area!=null&&area.length==1&&lastId!=null&&
           areaNames[lastId]?.length==1&&areaNames[lastId]!.single==area.single;
         if(stops.isNotEmpty&&(lastId==id||((pairedRoles||matchingArea)&&km(stops.last.point,p)<0.075&&
@@ -172,13 +221,17 @@ out center;
           final prev=stops.last;
           stops[stops.length-1]=BusStop(prev.name=='Остановка без названия'?name:prev.name,prev.point,
             canBoard:prev.canBoard&&stop.canBoard,canExit:prev.canExit&&stop.canExit);
-          lastRole=role;lastId=id;continue;
+          lastRole=currentRole;lastId=id;continue;
         }
-        stops.add(stop);lastRole=role;lastId=id;
+        stops.add(stop);lastRole=currentRole;lastId=id;
       }
-      if(stops.length>=2){
-        final fingerprint='${kind.name}/$ref/${stops.map((v)=>'${v.point.latitude.toStringAsFixed(5)},${v.point.longitude.toStringAsFixed(5)}:${v.canBoard}:${v.canExit}').join('|')}';
-        if(seenDirections.add(fingerprint)){lines.add(BusLine(ref,(tags['name:ru']??tags['name']??inherited['name:ru']??inherited['name']??ref).toString(),stops,kind:kind));}
+      flush();
+      for(final chunk in chunks){
+        final line=BusLine(ref,(tags['name:ru']??tags['name']??inherited['name:ru']??inherited['name']??ref).toString(),chunk,kind:kind,partial:incomplete||chunks.length>1);
+        for(final part in splitGaps(line)){
+          final fingerprint='${kind.name}/$ref/${part.stops.map((v)=>'${v.point.latitude.toStringAsFixed(5)},${v.point.longitude.toStringAsFixed(5)}:${v.canBoard}:${v.canExit}').join('|')}';
+          if(seenDirections.add(fingerprint)){lines.add(part);}
+        }
       }
     }
     lines.sort((a,b){final k=a.kind.index.compareTo(b.kind.index);if(k!=0)return k;final x=int.tryParse(a.ref),y=int.tryParse(b.ref);return x!=null&&y!=null?x.compareTo(y):a.ref.compareTo(b.ref);});
@@ -210,7 +263,7 @@ out center;
         for(var i=0;i<line.stops.length;i++)
           if(fixes.containsKey(i))BusStop(fixes[i]!,line.stops[i].point,canBoard:line.stops[i].canBoard,canExit:line.stops[i].canExit,fromAet:true)
           else line.stops[i],
-      ],kind:line.kind);
+      ],kind:line.kind,partial:line.partial);
     }).toList();
   }
   static Future<List<BusLine>> _loadCombined({required bool refresh}) async{
@@ -327,7 +380,7 @@ out center;
     (int,int) cell(LatLng p)=>((p.latitude*400).floor(),(p.longitude*300).floor());
     JourneyKind journeyKind(TransitKind kind)=>switch(kind){TransitKind.bus=>JourneyKind.bus,TransitKind.trolleybus=>JourneyKind.trolleybus,TransitKind.metro=>JourneyKind.metro};
     JourneyRide describe(_Ride r)=>JourneyRide(kind:journeyKind(r.line.kind),ref:r.line.ref,title:r.line.title,
-      direction:r.line.stops.last.name,stops:r.stops.map((s)=>JourneyStop(s.name,s.point)).toList(),
+      direction:r.line.stops.last.name,partial:r.line.partial,stops:r.stops.map((s)=>JourneyStop(s.name,s.point)).toList(),
       minutes:ride(r.line,r.from,r.to));
     String normalized(String s)=>s.trim().toLowerCase().replaceAll('ё','е').replaceAll(RegExp(r'\s+'),' ');
     bool sameStop(BusStop a,BusStop b)=>normalized(a.name)==normalized(b.name)&&a.name!='Остановка без названия'&&km(a.point,b.point)<=.08;
@@ -422,12 +475,12 @@ out center;
         }}
       }
       final direct=km(start,target);
-      if(direct<=1&&(best==null||walk(direct)<=bestMinutes)){
+      if((direct<=1||(best!=null&&direct<=4))&&(best==null||walk(direct)<=bestMinutes)){
         points.add(target);seconds+=walk(direct)*60;instructions.add('Пешком около ${(direct*1250).round()} м');
         walkingStage(start,target,startName,targetName);arrival(target,targetName);start=target;startName=targetName;continue;
       }
       final chosen=best;
-      if(chosen==null)throw Exception('Не найден маршрут по доступным данным OSM (до одной пересадки). Попробуйте другой транспорт.');
+      if(chosen==null)throw Exception('В базе нет связного маршрута с максимум одной пересадкой. Проверьте транспортные данные или выберите пеший маршрут.');
       var previous=start;var previousName=startName;
       for(final r in chosen){
         final first=r.stops.first,last=r.stops.last;

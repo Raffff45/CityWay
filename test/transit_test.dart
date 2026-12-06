@@ -114,6 +114,25 @@ void main(){
     expect(lines.single.stops.map((s)=>s.name).toList(),['Скрябина','Алтынсарин','Парк',TransitService.unknownStopName]);
     expect(TransitService.stopNameCoverage(lines),(total:4,unnamed:1));
   });
+  test('disconnected stop sequences cannot create fictitious ride edges',(){
+    const x=LatLng(43.25,77.04),y=LatLng(43.25,77.05);
+    const line=BusLine('120','Broken',[BusStop('A',a),BusStop('B',b),BusStop('C',x),BusStop('D',y)]);
+    final pieces=TransitService.splitGaps(line);
+    expect(pieces.length,2);
+    expect(pieces.every((l)=>l.partial),isTrue);
+    expect(pieces.first.stops.last.name,'B');
+    expect(pieces.last.stops.first.name,'C');
+    expect(()=>TransitService.buildFromLines(a,[y],pieces),throwsException);
+  });
+  test('single direction legacy stop roles are recognized',(){
+    final raw=jsonEncode({'elements':[
+      {'type':'relation','id':20,'tags':{'type':'route','route':'bus','ref':'4'},'members':[{'type':'node','ref':1,'role':'forward_stop'},{'type':'node','ref':2,'role':'forward:platform'},{'type':'node','ref':3,'role':'bus_stop'}]},
+      {'type':'node','id':1,'lat':43.25,'lon':76.9,'tags':{'name':'A'}},
+      {'type':'node','id':2,'lat':43.25,'lon':76.92,'tags':{'name':'B'}},
+      {'type':'node','id':3,'lat':43.25,'lon':76.94,'tags':{'name':'C'}},
+    ]});
+    expect(TransitService.parse(raw).single.stops.map((s)=>s.name).toList(),['A','B','C']);
+  });
   test('station directory includes Kalkaman',(){
     expect(TransitService.metroStations.length,12);
     expect(TransitService.metroStations.last,'Калкаман');
