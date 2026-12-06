@@ -176,6 +176,20 @@ void main(){
     expect(options.stages.any((s)=>s.ride?.ref=='50'),isTrue);
     expect(options.alternatives.any((v)=>v.stages.any((s)=>s.ride?.ref=='A')),isTrue);
   });
+  test('diagnostic compares each first vehicle without changing normal choice',(){
+    const lines=[
+      BusLine('120','Long',[BusStop('A',a),BusStop('Detour',LatLng(43.26,76.92)),BusStop('C',c)]),
+      BusLine('4','Direct',[BusStop('A',a),BusStop('C',c)]),
+      BusLine('50','Disconnected',[BusStop('A',a),BusStop('Away',LatLng(43.29,76.90))]),
+    ];
+    final report=TransitService.debugReport(a,c,lines);
+    expect(report,contains('bus/120'));
+    expect(report,contains('bus/4'));
+    expect(report,contains('bus/50'));
+    expect(report.split('\n').firstWhere((line)=>line.startsWith('bus/50')),contains('NO_CONNECTED_TRIP'));
+    expect(TransitService.buildFromLines(a,[c],lines).stages.firstWhere((s)=>s.ride!=null).ride!.ref,'4');
+    expect(TransitService.buildFromLines(a,[c],lines,firstLineKey:'bus/120').stages.firstWhere((s)=>s.ride!=null).ride!.ref,'120');
+  });
   test('station directory includes Kalkaman',(){
     expect(TransitService.metroStations.length,12);
     expect(TransitService.metroStations.last,'Калкаман');

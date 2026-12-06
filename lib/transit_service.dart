@@ -428,9 +428,77 @@ out body;
   }
   static Future<RoadRoute> build(LatLng origin,List<LatLng> destinations,{List<String> destinationNames=const []}) async{
     final lines=await load();
-    return compute(_calculate,(origin:origin,destinations:destinations,lines:lines,names:destinationNames));
+    final args=(origin:origin,destinations:destinations,lines:lines,names:destinationNames);
+    try{
+      return await compute(_calculate,args);
+    }finally{
+      if(const bool.fromEnvironment('CITYWAY_TRANSIT_DEBUG')&&destinations.length==1){
+        try{
+          final report=await compute(_diagnose,args);
+          for(final line in report.split('\n')){debugPrintSynchronously(line);}
+        }catch(e){debugPrintSynchronously('CITYWAY_TRANSIT_DEBUG: $e');}
+      }
+    }
   }
   static RoadRoute _calculate(({LatLng origin,List<LatLng> destinations,List<BusLine> lines,List<String> names}) args)=>buildOptions(args.origin,args.destinations,args.lines,destinationNames:args.names);
+  static String _diagnose(({LatLng origin,List<LatLng> destinations,List<BusLine> lines,List<String> names}) args)=>
+    debugReport(args.origin,args.destinations.single,args.lines,
+      destinationName:args.names.isEmpty?'Место':args.names.first);
+  static String _lineKey(BusLine line)=>'${line.kind.name}/${line.ref.trim().toLowerCase()}';
+
+  // Diagnostic mode only: check every possible first vehicle separately,
+  // with exactly the same search and distance limits as the normal route.
+  // Do not print the user's GPS coordinates unless explicitly opted in.
+  static String debugReport(LatLng origin,LatLng target,List<BusLine> lines,{String destinationName='Место'}){
+    final out=StringBuffer('CITYWAY_TRANSIT_DEBUG BEGIN\n');
+    out.writeln('destination=$destinationName; straight_km=${km(origin,target).toStringAsFixed(3)}; sections=${lines.length}');
+    if(const bool.fromEnvironment('CITYWAY_TRANSIT_DEBUG_COORDINATES')){
+      out.writeln('origin=${origin.latitude},${origin.longitude}; target=${target.latitude},${target.longitude}');
+    }
+    final nearby=<(String,double,String)>[];
+    final grouped=<String,List<BusLine>>{};
+    for(final line in lines){
+      if(line.stops.length<2)continue;
+      (grouped[_lineKey(line)]??=[]).add(line);
+    }
+    for(final entry in grouped.entries){
+      var closest=double.infinity;var stopName='';
+      for(final line in entry.value){
+        for(var i=0;i<line.stops.length-1;i++){
+          final stop=line.stops[i];
+          if(!stop.canBoard)continue;
+          final distance=km(origin,stop.point);
+          if(distance<closest){closest=distance;stopName=stop.name;}
+        }
+      }
+      if(closest<=1.6){nearby.add((entry.key,closest,stopName));}
+    }
+    nearby.sort((a,b)=>a.$2.compareTo(b.$2));
+    out.writeln('first_vehicle_candidates=${nearby.length}');
+    for(final candidate in nearby){
+      final key=candidate.$1;
+      final own=grouped[key]!;
+      var directPairs=0;
+      for(final line in own){
+        var boards=0;
+        for(final stop in line.stops){
+          if(stop.canExit&&km(stop.point,target)<=1.6){directPairs+=boards;}
+          if(stop.canBoard&&km(origin,stop.point)<=1.6){boards++;}
+        }
+      }
+      final prefix='$key | nearest=${candidate.$3} (${(candidate.$2*1000).round()}m) | sections=${own.length} | direct_pairs=$directPairs';
+      try{
+        final r=buildFromLines(origin,[target],lines,destinationNames:[destinationName],firstLineKey:key);
+        final rides=r.stages.where((stage)=>stage.ride!=null).map((stage)=>stage.ride!).toList();
+        final path=rides.map((ride)=>'${ride.ref}: ${ride.stops.first.name} > ${ride.stops.last.name}').join(' | ');
+        out.writeln('$prefix | FOUND ${(r.seconds/60).toStringAsFixed(1)}min ${r.km.toStringAsFixed(2)}km | $path');
+      }on TransitUnavailable{
+        out.writeln('$prefix | NO_CONNECTED_TRIP');
+      }
+    }
+    out.writeln('CITYWAY_TRANSIT_DEBUG END');
+    return out.toString();
+  }
   static RoadRoute buildOptions(LatLng origin,List<LatLng> destinations,List<BusLine> lines,{List<String> destinationNames=const []}){
     final first=buildFromLines(origin,destinations,lines,destinationNames:destinationNames);
     String lineKey(BusLine l)=>'${l.kind.name}/${l.ref.toLowerCase().trim()}';
@@ -494,7 +562,7 @@ out body;
   }
   // Search direct trips and trips with up to two transfers. The transfer grid avoids
   // comparing all pairs of stops repeatedly. Time is an estimate, not a timetable.
-  static RoadRoute buildFromLines(LatLng origin,List<LatLng> destinations,List<BusLine> lines,{List<String> destinationNames=const [],double distanceWeight=0}){
+  static RoadRoute buildFromLines(LatLng origin,List<LatLng> destinations,List<BusLine> lines,{List<String> destinationNames=const [],double distanceWeight=0,String? firstLineKey}){
     if(destinations.isEmpty)throw ArgumentError('Не указано место назначения');
     // Deterministic tie-breaking, independent of the order of OSM relations.
     final directions=lines.where((l)=>l.stops.length>=2).toList()..sort((a,b){
@@ -563,6 +631,7 @@ out body;
       for(var round=0;round<3;round++){
         final next=<(int,int),List<({LatLng point,List<_Ride> rides,double minutes,double distance})>>{};
         for(final l in directions){
+          if(round==0&&firstLineKey!=null&&_lineKey(l)!=firstLineKey)continue;
           final v=prefix[l]!;
           int? boardIndex;double boardBase=double.infinity;
           double boardMinutes=0,boardDistance=0;
@@ -607,7 +676,7 @@ out body;
         previousRound=next;
       }
       final direct=km(start,target);
-      if(best==null&&direct<=1){
+      if(best==null&&direct<=1&&firstLineKey==null){
         points.add(target);seconds+=walk(direct)*60;instructions.add('Пешком около ${(direct*1250).round()} м');
         walkingStage(start,target,startName,targetName);arrival(target,targetName);start=target;startName=targetName;continue;
       }
