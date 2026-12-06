@@ -1,0 +1,26 @@
+name: cityway
+description: CityWay city guide prototype.
+publish_to: none
+version: 0.3.0+3
+environment:
+  sdk: '>=3.8.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_map: 8.3.2
+  latlong2: ^0.9.1
+  geolocator: ^14.0.2
+  shared_preferences: ^2.5.3
+  url_launcher: ^6.3.2
+  http: ^1.4.0
+  image_picker: ^1.2.0
+  google_fonts: ^6.2.1
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/illustrations/
+    - assets/photos/
+dev_dependencies:
+  flutter_lints: ^5.0.0
+  flutter_test:
+    sdk: flutter

@@ -1,0 +1,420 @@
+<!DOCTYPE html><html lang="ru"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CityWay — Построение маршрута</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'brand-violet': '#6759E8',
+        'brand-amber': '#FFB86B',
+        'accent': '#FFB86B',
+        'on-accent': '#1B2032',
+        'accent-container': '#FFEEE0',
+        'on-accent-container': '#492900',
+        'success': '#1D7A52',
+        'on-success': '#FFFFFF',
+        'warning': '#934B00',
+        'on-warning': '#FFFFFF',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'light-primary': '#6759E8',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#E4DFFF',
+        'light-on-primary-container': '#150067',
+        'light-surface': '#F5F6FA',
+        'light-on-surface': '#1B2032',
+        'light-surface-container': '#FFFFFF',
+        'light-surface-container-low': '#EFF0FF',
+        'light-on-surface-variant': '#595E72',
+        'light-outline': '#71768C',
+        'light-outline-variant': '#DDE1FA',
+        'dark-primary': '#8B80FF',
+        'dark-on-primary': '#150067',
+        'dark-primary-container': '#3D28BE',
+        'dark-on-primary-container': '#E4DFFF',
+        'dark-surface': '#1B2032',
+        'dark-on-surface': '#F5F6FA',
+        'dark-surface-container': '#242A40',
+        'dark-surface-container-low': '#161B2D',
+        'dark-on-surface-variant': '#A6AAC2',
+        'dark-outline': '#8B90A6',
+        'dark-outline-variant': '#2B3042',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Sofia Sans Condensed"', 'sans-serif'],
+        'headline': ['"Sofia Sans Condensed"', 'sans-serif'],
+        'title': ['"Mulish"', 'sans-serif'],
+        'body': ['"Mulish"', 'sans-serif'],
+        'label': ['"Mulish"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '40px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['34px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg-mobile': ['24px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '700' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '700' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '700' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '700' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '280ms',
+        'surface-exit': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Mulish:wght@400;500;600;700&amp;family=Sofia+Sans+Condensed:wght@600;700&amp;family=Spline+Sans+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
+
+  <div class="max-w-[390px] mx-auto min-h-[884px] bg-light-surface dark:bg-dark-surface flex flex-col relative pb-24" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Header (Shell Parity) -->
+    <header class="sticky top-0 z-20 bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant px-page-margin pt-gutter-md pb-gutter-md flex flex-col gap-gutter-md">
+      <div class="flex items-center justify-between gap-gutter-sm">
+        <div class="inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant shadow-sm">
+          <span class="w-2.5 h-2.5 rounded-full bg-light-primary dark:bg-dark-primary"></span>
+          <span class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">CityWay</span>
+          <span class="text-light-outline dark:text-dark-outline font-body text-body-sm">·</span>
+          <span class="font-label text-label-md text-light-primary dark:text-dark-primary">Алматы</span>
+        </div>
+
+        <div class="flex items-center gap-gutter-sm">
+          <button id="theme-toggle" type="button" aria-label="Переключить тему" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface shadow-sm hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low transition-colors duration-state-change ease-state-change">
+            <span id="theme-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">dark_mode</span>
+          </button>
+          <a href="#profile" aria-label="Профиль Айгерим" class="w-9 h-9 rounded-full overflow-hidden border-2 border-light-surface-container dark:border-dark-surface-container shadow-sm">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCdbNgsq2KmaQi_vussEG63kGrcirqnq0knlZALIIBMa8u1bjTJMQi40wn4YTeti86eosITraksl8QZ3RXgE7LKamzbtV2oOCuIKpVM_cigp4p-xDHdZApsaxuNFKl7qoIbfWsw74nOgNXRJHP0SNqPnBhr_2cyfl5Q3u8kaHJybew_v-zpvQDECe_KvcKxiUPD-pBe4dyIHuI4b1B9-rOIQHqhaO1u_TbLtsPHjZGfddXx1m6n-_sr" alt="Айгерим" class="w-full h-full object-cover">
+          </a>
+        </div>
+      </div>
+
+      <div class="flex items-baseline justify-between gap-gutter-sm">
+        <h1 class="font-headline text-headline-lg-mobile text-light-on-surface dark:text-dark-on-surface">Новый маршрут</h1>
+        <span id="route-summary" class="font-mono text-mono-md text-light-primary dark:text-dark-primary tabular-nums">42 мин · 3.1 км</span>
+      </div>
+
+      <!-- Transport Mode Switcher -->
+      <div class="grid grid-cols-2 gap-gutter-sm p-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant" role="tablist" aria-label="Способ передвижения">
+        <button id="mode-walk" type="button" role="tab" aria-selected="true" class="mode-tab inline-flex items-center justify-center gap-gutter-xs py-gutter-sm rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md shadow-sm transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">directions_walk</span>
+          <span>Пешком</span>
+        </button>
+        <button id="mode-car" type="button" role="tab" aria-selected="false" class="mode-tab inline-flex items-center justify-center gap-gutter-xs py-gutter-sm rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-md hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">directions_car</span>
+          <span>На авто</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="px-page-margin pt-gutter-lg flex flex-col gap-gutter-xl">
+
+      <!-- Route Map Preview -->
+      <section aria-label="Карта маршрута" class="relative w-full h-44 rounded-xl overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-sm">
+        <svg viewBox="0 0 360 176" class="w-full h-full block" aria-hidden="true">
+          <rect width="360" height="176" class="fill-light-surface-container-low dark:fill-dark-surface-container-low"></rect>
+          <g class="stroke-light-surface-container dark:stroke-dark-surface-container" stroke-linecap="round">
+            <line x1="0" y1="56" x2="360" y2="52" stroke-width="8"></line>
+            <line x1="0" y1="124" x2="360" y2="118" stroke-width="10"></line>
+            <line x1="72" y1="0" x2="76" y2="176" stroke-width="8"></line>
+            <line x1="176" y1="0" x2="180" y2="176" stroke-width="8"></line>
+            <line x1="278" y1="0" x2="284" y2="176" stroke-width="10"></line>
+          </g>
+          <!-- Active Route Polyline -->
+          <path d="M 52 132 L 136 104 L 222 54 L 308 112" fill="none" stroke="#6759E8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"></path>
+          <!-- Origin dot -->
+          <circle cx="52" cy="132" r="7" fill="#6759E8" stroke="#FFFFFF" stroke-width="2.5"></circle>
+          <!-- Stop 1 -->
+          <circle cx="136" cy="104" r="10" fill="#FFB86B" stroke="#FFFFFF" stroke-width="2"></circle>
+          <text x="136" y="108" text-anchor="middle" fill="#1B2032" class="font-mono text-label-sm">1</text>
+          <!-- Stop 2 -->
+          <circle cx="222" cy="54" r="10" fill="#FFB86B" stroke="#FFFFFF" stroke-width="2"></circle>
+          <text x="222" y="58" text-anchor="middle" fill="#1B2032" class="font-mono text-label-sm">2</text>
+          <!-- Stop 3 -->
+          <circle cx="308" cy="112" r="10" fill="#6759E8" stroke="#FFFFFF" stroke-width="2"></circle>
+          <text x="308" y="116" text-anchor="middle" fill="#FFFFFF" class="font-mono text-label-sm">3</text>
+        </svg>
+        <span class="absolute bottom-gutter-sm left-gutter-sm px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface shadow-sm">
+          3 остановки · Алматы
+        </span>
+      </section>
+
+      <!-- Route Stops List -->
+      <section aria-labelledby="stops-heading" class="flex flex-col gap-gutter-md">
+        <div class="flex items-baseline justify-between gap-gutter-sm">
+          <h2 id="stops-heading" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Остановки маршрута</h2>
+          <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Меняйте порядок</span>
+        </div>
+
+        <!-- Origin Point -->
+        <div class="rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex items-center gap-gutter-md">
+          <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary shrink-0">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">my_location</span>
+          </span>
+          <div class="flex-1 min-w-0">
+            <p class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Моё местоположение</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">пр. Достык, 44 · Старт</p>
+          </div>
+        </div>
+
+        <!-- Draggable / Reorderable Stops -->
+        <div id="stops-list" class="flex flex-col gap-gutter-sm">
+          <!-- Stop 1 -->
+          <div class="stop-item rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md shadow-sm flex items-center gap-gutter-md">
+            <span class="stop-index inline-flex items-center justify-center w-8 h-8 rounded-full bg-accent text-on-accent font-mono text-label-md shrink-0 tabular-nums">1</span>
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrC8DleB1u9eyP1l5g3WnPJkuRyiCRZglMSqiW9le6WMbRtr6qXO1TrKKeJnUWexiL_d9Ny2HbnqXu5X9eE57Puizo5v4GtDiUNQUobsW-G4uNg6klMJFnVYNRP52UuNSuZrwbOWGiolOvBBZ2n1VedBI19h39hNd-vTnsp495MjdGEhrkLXPpP_Ij9AjfGk-L4A-BnrbRXHTLFetRW8B7t_jbceQC73q7xtoiZ7vWOx5Z_b0YsMjCmDNgx9eWOJAg" alt="Nedelka Coffee" class="w-11 h-11 rounded-md object-cover shrink-0">
+            <div class="flex-1 min-w-0">
+              <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Nedelka Coffee</h3>
+              <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">ул. Абая, 19 · 4 мин</p>
+            </div>
+            <div class="flex items-center gap-gutter-xs shrink-0">
+              <button type="button" aria-label="Переместить вверх" class="move-up inline-flex items-center justify-center w-8 h-8 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_upward</span>
+              </button>
+              <button type="button" aria-label="Переместить вниз" class="move-down inline-flex items-center justify-center w-8 h-8 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_downward</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Stop 2 -->
+          <div class="stop-item rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md shadow-sm flex items-center gap-gutter-md">
+            <span class="stop-index inline-flex items-center justify-center w-8 h-8 rounded-full bg-accent text-on-accent font-mono text-label-md shrink-0 tabular-nums">2</span>
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAkdZHQkLGwAHIn36yU3USfNCw9k8SRTWx8AsOyY2TWd5qbG6MrOxda3NuZiKl2zKyqtYXq8otaWWtdx0RDmstre1Vo4bqFfqWwdiQsPswE8GuRKJyPAQdqYQEEea-vPutJ0rA1vnXRbkF3upOhDTXbLndFYG-MNx6FaDkZ96Yrr4zD5Zs9wmhqQnMd2yTc92myYoGpK5hhbyI-O7oZvgs6w2of200peAK7BXChgNXRbw6o32P6Zn09jX8U0-Q" alt="Парк Панфилова" class="w-11 h-11 rounded-md object-cover shrink-0">
+            <div class="flex-1 min-w-0">
+              <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Парк Панфилова</h3>
+              <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">Казыбек би, 41 · 9 мин</p>
+            </div>
+            <div class="flex items-center gap-gutter-xs shrink-0">
+              <button type="button" aria-label="Переместить вверх" class="move-up inline-flex items-center justify-center w-8 h-8 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_upward</span>
+              </button>
+              <button type="button" aria-label="Переместить вниз" class="move-down inline-flex items-center justify-center w-8 h-8 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_downward</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Stop 3 -->
+          <div class="stop-item rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md shadow-sm flex items-center gap-gutter-md">
+            <span class="stop-index inline-flex items-center justify-center w-8 h-8 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-mono text-label-md shrink-0 tabular-nums">3</span>
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAZOTy5Gr3YDAl9InqmdF0ANkNBR3suIA8BUcnvDEUSRtInTzxejC05TNK7_HPTRKt_gNHt_8602A3BxQIgSMi99-j5fFvEV9XR3kKg6BwVdWY7pZ2AtPyG8dWFK4xN9PmlL9FfaoqB5V_8GJIX7mIcIa5WteNlxu9zVQ7WBm-eUlx8EYYm-7OT4oUj5GktENTqUe4ras59h-OjB9tQfBGOp2jT_nd4Kc1k9liK77vMHb4hO-7ykn9rAw" alt="Кок-Тобе" class="w-11 h-11 rounded-md object-cover shrink-0">
+            <div class="flex-1 min-w-0">
+              <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Кок-Тобе</h3>
+              <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">Достык, 104Б · 29 мин</p>
+            </div>
+            <div class="flex items-center gap-gutter-xs shrink-0">
+              <button type="button" aria-label="Переместить вверх" class="move-up inline-flex items-center justify-center w-8 h-8 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_upward</span>
+              </button>
+              <button type="button" aria-label="Переместить вниз" class="move-down inline-flex items-center justify-center w-8 h-8 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_downward</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Add Stop Button -->
+        <!-- COMPONENT: button-secondary -->
+        <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-lg hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add_location_alt</span>
+          <span data-design-text-token="label-lg">Добавить остановку</span>
+        </button>
+      </section>
+
+      <!-- Joint Walk Card -->
+      <section aria-label="Совместная прогулка" class="rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex items-center justify-between gap-gutter-md">
+        <div class="flex items-center gap-gutter-sm">
+          <div class="flex -space-x-2">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCdbNgsq2KmaQi_vussEG63kGrcirqnq0knlZALIIBMa8u1bjTJMQi40wn4YTeti86eosITraksl8QZ3RXgE7LKamzbtV2oOCuIKpVM_cigp4p-xDHdZApsaxuNFKl7qoIbfWsw74nOgNXRJHP0SNqPnBhr_2cyfl5Q3u8kaHJybew_v-zpvQDECe_KvcKxiUPD-pBe4dyIHuI4b1B9-rOIQHqhaO1u_TbLtsPHjZGfddXx1m6n-_sr" alt="Айгерим" class="w-9 h-9 rounded-full object-cover border-2 border-light-surface-container dark:border-dark-surface-container">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCnAvjBg9i2Ygrg8PZrjXXapIGvEWEx1LL7r9GynVuSAkjQ_ODm4R6xhZlMU3lfoVUBJJaiQLcCrkOBAssDdNhAD0UK5rFHqHN0zpzXawLPPHf2QGmo620yjbA6DbI261Qh9Kl6fAdF86HbL-LJbeYkiCyntXw_FzXv0QkiOtI1xYi7yOlWCkRWH46d174Lofyzh-_hr-YYYO3JaxRRWQa-LZReou2h9-H7L2Rn6TY6jKlTbHk" alt="Тимур" class="w-9 h-9 rounded-full object-cover border-2 border-light-surface-container dark:border-dark-surface-container">
+          </div>
+          <div class="flex flex-col">
+            <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Совместная прогулка</span>
+            <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Вы и Тимур С.</span>
+          </div>
+        </div>
+        <button type="button" class="px-gutter-md py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-primary dark:text-dark-primary">
+          Пригласить
+        </button>
+      </section>
+
+      <!-- Primary Route Actions -->
+      <div class="flex items-center gap-gutter-sm">
+        <!-- COMPONENT: button-primary -->
+        <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="flex-1 inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:opacity-95 active:scale-95 transition-[transform,opacity] duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">navigation</span>
+          <span data-design-text-token="label-lg">Начать маршрут</span>
+        </button>
+
+        <!-- COMPONENT: button-icon -->
+        <button id="save-route-btn" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Сохранить маршрут" class="inline-flex items-center justify-center w-11 h-11 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant shadow-sm hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low active:scale-95 transition-[transform,background-color] duration-state-change ease-state-change">
+          <span id="save-route-icon" class="material-symbols-outlined text-[20px]" aria-hidden="true">bookmark_border</span>
+        </button>
+      </div>
+
+    </main>
+
+    <!-- Bottom Tab Navigation Shell (Shell Parity) -->
+    <nav aria-label="Основная навигация" class="fixed bottom-0 inset-x-0 max-w-[390px] mx-auto bg-light-surface-container dark:bg-dark-surface-container border-t border-light-outline-variant dark:border-dark-outline-variant px-gutter-sm py-gutter-sm z-30">
+      <ul class="grid grid-cols-5 items-center">
+        <li>
+          <a href="../map-discovery/MapDiscovery.html" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">explore</span>
+            <span class="font-label text-label-sm">Карта</span>
+          </a>
+        </li>
+        <li>
+          <a href="../place-catalog/PlaceCatalog.html" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">storefront</span>
+            <span class="font-label text-label-sm">Каталог</span>
+          </a>
+        </li>
+        <li>
+          <a href="#routes" aria-current="page" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-primary dark:text-dark-primary">
+            <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">alt_route</span>
+            <span class="font-label text-label-sm">Маршрут</span>
+          </a>
+        </li>
+        <li>
+          <a href="#feed" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">photo_library</span>
+            <span class="font-label text-label-sm">Лента</span>
+          </a>
+        </li>
+        <li>
+          <a href="#profile" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">person</span>
+            <span class="font-label text-label-sm">Профиль</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+
+  </div>
+
+  <script>
+    (function () {
+      var themeBtn = document.getElementById('theme-toggle');
+      var themeIcon = document.getElementById('theme-icon');
+      if (themeBtn && themeIcon) {
+        themeBtn.addEventListener('click', function () {
+          var isDark = document.documentElement.classList.toggle('dark');
+          themeIcon.textContent = isDark ? 'light_mode' : 'dark_mode';
+        });
+      }
+
+      var walkBtn = document.getElementById('mode-walk');
+      var carBtn = document.getElementById('mode-car');
+      var summary = document.getElementById('route-summary');
+      function setMode(mode) {
+        var isWalk = mode === 'walk';
+        walkBtn.setAttribute('aria-selected', isWalk ? 'true' : 'false');
+        carBtn.setAttribute('aria-selected', isWalk ? 'false' : 'true');
+        walkBtn.className = isWalk
+          ? 'mode-tab inline-flex items-center justify-center gap-gutter-xs py-gutter-sm rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md shadow-sm transition-colors duration-state-change ease-state-change'
+          : 'mode-tab inline-flex items-center justify-center gap-gutter-xs py-gutter-sm rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-md hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change';
+        carBtn.className = !isWalk
+          ? 'mode-tab inline-flex items-center justify-center gap-gutter-xs py-gutter-sm rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md shadow-sm transition-colors duration-state-change ease-state-change'
+          : 'mode-tab inline-flex items-center justify-center gap-gutter-xs py-gutter-sm rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-md hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change';
+        summary.textContent = isWalk ? '42 мин · 3.1 км' : '14 мин · 4.2 км';
+      }
+      walkBtn.addEventListener('click', function () { setMode('walk'); });
+      carBtn.addEventListener('click', function () { setMode('car'); });
+
+      var list = document.getElementById('stops-list');
+      function renumber() {
+        var badges = list.querySelectorAll('.stop-index');
+        badges.forEach(function (b, idx) {
+          b.textContent = String(idx + 1);
+        });
+      }
+      list.addEventListener('click', function (e) {
+        var up = e.target.closest('.move-up');
+        var down = e.target.closest('.move-down');
+        if (up) {
+          var item = up.closest('.stop-item');
+          if (item && item.previousElementSibling) {
+            list.insertBefore(item, item.previousElementSibling);
+            renumber();
+          }
+        } else if (down) {
+          var itemD = down.closest('.stop-item');
+          if (itemD && itemD.nextElementSibling) {
+            list.insertBefore(itemD.nextElementSibling, itemD);
+            renumber();
+          }
+        }
+      });
+
+      var saveBtn = document.getElementById('save-route-btn');
+      var saveIcon = document.getElementById('save-route-icon');
+      if (saveBtn && saveIcon) {
+        saveBtn.addEventListener('click', function () {
+          var saved = saveIcon.textContent === 'bookmark';
+          saveIcon.textContent = saved ? 'bookmark_border' : 'bookmark';
+          saveIcon.style.fontVariationSettings = saved ? "'FILL' 0" : "'FILL' 1";
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>

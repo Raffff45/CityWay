@@ -1,0 +1,361 @@
+<!DOCTYPE html><html lang="ru"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CityWay — Профиль Айгерим</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'brand-violet': '#6759E8',
+        'brand-amber': '#FFB86B',
+        'accent': '#FFB86B',
+        'on-accent': '#1B2032',
+        'accent-container': '#FFEEE0',
+        'on-accent-container': '#492900',
+        'success': '#1D7A52',
+        'on-success': '#FFFFFF',
+        'warning': '#934B00',
+        'on-warning': '#FFFFFF',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'light-primary': '#6759E8',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#E4DFFF',
+        'light-on-primary-container': '#150067',
+        'light-surface': '#F5F6FA',
+        'light-on-surface': '#1B2032',
+        'light-surface-container': '#FFFFFF',
+        'light-surface-container-low': '#EFF0FF',
+        'light-on-surface-variant': '#595E72',
+        'light-outline': '#71768C',
+        'light-outline-variant': '#DDE1FA',
+        'dark-primary': '#8B80FF',
+        'dark-on-primary': '#150067',
+        'dark-primary-container': '#3D28BE',
+        'dark-on-primary-container': '#E4DFFF',
+        'dark-surface': '#1B2032',
+        'dark-on-surface': '#F5F6FA',
+        'dark-surface-container': '#242A40',
+        'dark-surface-container-low': '#161B2D',
+        'dark-on-surface-variant': '#A6AAC2',
+        'dark-outline': '#8B90A6',
+        'dark-outline-variant': '#2B3042',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Sofia Sans Condensed"', 'sans-serif'],
+        'headline': ['"Sofia Sans Condensed"', 'sans-serif'],
+        'title': ['"Mulish"', 'sans-serif'],
+        'body': ['"Mulish"', 'sans-serif'],
+        'label': ['"Mulish"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '40px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['34px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg-mobile': ['24px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '700' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '700' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '700' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '700' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '280ms',
+        'surface-exit': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Mulish:wght@400;500;600;700&amp;family=Sofia+Sans+Condensed:wght@600;700&amp;family=Spline+Sans+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
+
+  <div class="max-w-[390px] mx-auto min-h-[884px] bg-light-surface dark:bg-dark-surface flex flex-col relative pb-24" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Header (Shell Parity) -->
+    <header class="sticky top-0 z-20 bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant px-page-margin py-gutter-md flex items-center justify-between gap-gutter-sm">
+      <div class="inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant shadow-sm">
+        <span class="w-2.5 h-2.5 rounded-full bg-light-primary dark:bg-dark-primary"></span>
+        <span class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">CityWay</span>
+        <span class="text-light-outline dark:text-dark-outline font-body text-body-sm">·</span>
+        <span class="font-label text-label-md text-light-primary dark:text-dark-primary">Алматы</span>
+      </div>
+
+      <div class="flex items-center gap-gutter-sm">
+        <button id="theme-toggle" type="button" aria-label="Переключить тему" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface shadow-sm hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low transition-colors duration-state-change ease-state-change">
+          <span id="theme-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">dark_mode</span>
+        </button>
+        <button type="button" aria-label="Настройки профиля" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface shadow-sm hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">settings</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="px-page-margin pt-gutter-lg flex flex-col gap-gutter-xl">
+
+      <!-- User Identity & Activity Stats -->
+      <section aria-label="Профиль пользователя" class="flex flex-col gap-gutter-md">
+        <div class="flex items-center gap-gutter-md">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrCdbNgsq2KmaQi_vussEG63kGrcirqnq0knlZALIIBMa8u1bjTJMQi40wn4YTeti86eosITraksl8QZ3RXgE7LKamzbtV2oOCuIKpVM_cigp4p-xDHdZApsaxuNFKl7qoIbfWsw74nOgNXRJHP0SNqPnBhr_2cyfl5Q3u8kaHJybew_v-zpvQDECe_KvcKxiUPD-pBe4dyIHuI4b1B9-rOIQHqhaO1u_TbLtsPHjZGfddXx1m6n-_sr" alt="Айгерим Нурланова" class="w-20 h-20 rounded-full object-cover border-2 border-light-primary dark:border-dark-primary shadow-sm shrink-0">
+          <div class="flex flex-col gap-gutter-xs min-w-0">
+            <h1 class="font-headline text-headline-lg-mobile text-light-on-surface dark:text-dark-on-surface">Айгерим Нурланова</h1>
+            <p class="font-mono text-label-md text-light-primary dark:text-dark-primary">@aigerim.ala · Алматы</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
+              Исследую кофейни, парки и горные маршруты Алматы.
+            </p>
+          </div>
+        </div>
+
+        <!-- 3-Column Activity Stats -->
+        <div class="grid grid-cols-3 gap-gutter-sm">
+          <div class="rounded-lg bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col items-center gap-gutter-xs shadow-sm">
+            <span class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tabular-nums">24</span>
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Места</span>
+          </div>
+          <div class="rounded-lg bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col items-center gap-gutter-xs shadow-sm">
+            <span class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tabular-nums">9</span>
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Маршрутов</span>
+          </div>
+          <div class="rounded-lg bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col items-center gap-gutter-xs shadow-sm">
+            <span class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tabular-nums">18</span>
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Публикаций</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Personal City Map Card -->
+      <section aria-labelledby="personal-map-heading" class="flex flex-col gap-gutter-sm">
+        <div class="flex items-baseline justify-between gap-gutter-sm">
+          <h2 id="personal-map-heading" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Личная карта города</h2>
+          <a href="../map-discovery/MapDiscovery.html" class="font-label text-label-md text-light-primary dark:text-dark-primary">На карту</a>
+        </div>
+
+        <a href="../map-discovery/MapDiscovery.html" class="relative block w-full h-36 rounded-xl overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-sm">
+          <svg viewBox="0 0 360 144" class="w-full h-full block" aria-hidden="true">
+            <rect width="360" height="144" class="fill-light-surface-container-low dark:fill-dark-surface-container-low"></rect>
+            <g class="stroke-light-surface-container dark:stroke-dark-surface-container" stroke-linecap="round">
+              <line x1="0" y1="48" x2="360" y2="44" stroke-width="7"></line>
+              <line x1="0" y1="98" x2="360" y2="94" stroke-width="8"></line>
+              <line x1="84" y1="0" x2="88" y2="144" stroke-width="7"></line>
+              <line x1="184" y1="0" x2="188" y2="144" stroke-width="8"></line>
+              <line x1="278" y1="0" x2="282" y2="144" stroke-width="7"></line>
+            </g>
+            <!-- Visited place dots -->
+            <circle cx="86" cy="46" r="5" fill="#6759E8"></circle>
+            <circle cx="118" cy="72" r="5" fill="#FFB86B"></circle>
+            <circle cx="152" cy="96" r="6" fill="#6759E8"></circle>
+            <circle cx="186" cy="44" r="5" fill="#6759E8"></circle>
+            <circle cx="220" cy="68" r="5" fill="#FFB86B"></circle>
+            <circle cx="246" cy="94" r="5" fill="#6759E8"></circle>
+            <circle cx="280" cy="48" r="6" fill="#FFB86B"></circle>
+            <circle cx="304" cy="106" r="5" fill="#6759E8"></circle>
+          </svg>
+          <span class="absolute bottom-gutter-sm left-gutter-sm px-gutter-md py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface shadow-sm tabular-nums">
+            Открыто 24 локации в Алматы
+          </span>
+        </a>
+      </section>
+
+      <!-- Profile Content Tabs -->
+      <section aria-label="Разделы профиля" class="flex flex-col gap-gutter-md">
+        <div class="grid grid-cols-3 gap-gutter-xs p-1 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant" role="tablist">
+          <button type="button" data-tab="diary" role="tab" aria-selected="true" class="prof-tab py-gutter-sm rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm shadow-sm transition-colors duration-state-change ease-state-change">
+            Фотодневник
+          </button>
+          <button type="button" data-tab="favorites" role="tab" aria-selected="false" class="prof-tab py-gutter-sm rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+            Избранное
+          </button>
+          <button type="button" data-tab="routes" role="tab" aria-selected="false" class="prof-tab py-gutter-sm rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+            Маршруты
+          </button>
+        </div>
+
+        <!-- Tab Panel 1: Photo Diary (Active) -->
+        <div id="panel-diary" role="tabpanel" class="grid grid-cols-3 gap-gutter-sm">
+          <a href="../place-detail/PlaceDetail.html" class="aspect-square rounded-lg overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAHKjJBM_l41viDEYS72p0AS8HR3oJn5fQQNZUEKdqnolRQrr_spptEJkQkduoJZjcdotHA4_GmimZqCCmIJOF7dkJmz0bixSf4R36xtiV8EeMKTWlkgWNj74hC6i4bxa_uZID33RivcId6VIFFQoYxgTgtsAmMkaZDrzm01hyRRBhsPU0zdyhhnWrfJ8zOmjeRshSar6vaM86a7abAHXHRU6AZDbhuisu0e8i-IrdKRA8Wc1toOcFlzg" alt="Кок-Тобе" class="w-full h-full object-cover">
+          </a>
+          <a href="../place-detail/PlaceDetail.html" class="aspect-square rounded-lg overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrC8DleB1u9eyP1l5g3WnPJkuRyiCRZglMSqiW9le6WMbRtr6qXO1TrKKeJnUWexiL_d9Ny2HbnqXu5X9eE57Puizo5v4GtDiUNQUobsW-G4uNg6klMJFnVYNRP52UuNSuZrwbOWGiolOvBBZ2n1VedBI19h39hNd-vTnsp495MjdGEhrkLXPpP_Ij9AjfGk-L4A-BnrbRXHTLFetRW8B7t_jbceQC73q7xtoiZ7vWOx5Z_b0YsMjCmDNgx9eWOJAg" alt="Nedelka Coffee" class="w-full h-full object-cover">
+          </a>
+          <a href="../place-detail/PlaceDetail.html" class="aspect-square rounded-lg overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrBHFAnR2cTSqE1nHqACK7q8Ynzzi_R5K1KZpNz_DYICcYtfayEnE3VF8l9cHaXuafuK6iMRKxwE0VcWZAs1xKPsf1AucuTJIP9u4P8CkTViGEdZvBLXuyVWaWNppq2VDAalmWVsNL0Gf3JLRjgSfBptKnAIdxrwj9dc5wQOsVHHrjNed3bU5NblHuq2BNFqNmzj7-kdAOuZMoD1x1AFQmhPVm17Ryq64F-jXRc7OYvcZztuFX9prsoL7pofGzs" alt="Закат на Медеу" class="w-full h-full object-cover">
+          </a>
+          <a href="../place-detail/PlaceDetail.html" class="aspect-square rounded-lg overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAkdZHQkLGwAHIn36yU3USfNCw9k8SRTWx8AsOyY2TWd5qbG6MrOxda3NuZiKl2zKyqtYXq8otaWWtdx0RDmstre1Vo4bqFfqWwdiQsPswE8GuRKJyPAQdqYQEEea-vPutJ0rA1vnXRbkF3upOhDTXbLndFYG-MNx6FaDkZ96Yrr4zD5Zs9wmhqQnMd2yTc92myYoGpK5hhbyI-O7oZvgs6w2of200peAK7BXChgNXRbw6o32P6Zn09jX8U0-Q" alt="Парк Панфилова" class="w-full h-full object-cover">
+          </a>
+          <a href="../place-detail/PlaceDetail.html" class="aspect-square rounded-lg overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCMRYpCZ-IHqyxhyCC-n9rZWshKfi9haf4PWZN6_Q0DsqmirRZYgu6NcQ36x1aUCuP5da9y6E6D6hiFm35uj2KWjDLAYKXXkCBbxCP3tyIxarvrFkmIRuPPNaS6iG4-y7Op0mOTHBfoPTMU9t7oZi_Q5-CxICxBDmR9NUCTslK_RCS3wfZZwRMmcpCziOXEXSl-8AZqwiQJXohX9Eo9gwBRWPFjuIfl-6QXH90AbXf-2QN0Vr_t-n5FCHq5x5EMf8H2" alt="Saksaul Bistro" class="w-full h-full object-cover">
+          </a>
+          <a href="../place-detail/PlaceDetail.html" class="aspect-square rounded-lg overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAt9YBLnWBj-atYFADqj5FcdauZSg35DwRy25yoPCmbJCc12peelIPvxDnjjZaAoFAUeaBgLDmZiUu1roqb_P7R_TKyXqvh2mb5STAGe1xvlCRvbvwAcXy1UtuCpOKHa4t_DJ7d_ZMPDxSGT-AWcvkow2oHg8h1i_H9OkTS9hA2YwmaegT3lwqLS_CGhEZDqkAqw4H2IaFa2JyeuIR18taWayCsqC9uGtingusYS77iCDh7kSZfRZFEeXwtiQ" alt="Esentai Gallery" class="w-full h-full object-cover">
+          </a>
+        </div>
+
+        <!-- Tab Panel 2: Favorites (Hidden by default) -->
+        <div id="panel-favorites" role="tabpanel" class="hidden flex flex-col gap-gutter-sm">
+          <a href="../place-detail/PlaceDetail.html" class="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-md">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrC8DleB1u9eyP1l5g3WnPJkuRyiCRZglMSqiW9le6WMbRtr6qXO1TrKKeJnUWexiL_d9Ny2HbnqXu5X9eE57Puizo5v4GtDiUNQUobsW-G4uNg6klMJFnVYNRP52UuNSuZrwbOWGiolOvBBZ2n1VedBI19h39hNd-vTnsp495MjdGEhrkLXPpP_Ij9AjfGk-L4A-BnrbRXHTLFetRW8B7t_jbceQC73q7xtoiZ7vWOx5Z_b0YsMjCmDNgx9eWOJAg" alt="Nedelka Coffee" class="w-12 h-12 rounded-md object-cover">
+              <div>
+                <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Nedelka Coffee</h3>
+                <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">ул. Абая, 19 · 4.8</p>
+              </div>
+            </div>
+            <span class="material-symbols-outlined text-[20px] text-light-primary dark:text-dark-primary" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">bookmark</span>
+          </a>
+          <a href="../place-detail/PlaceDetail.html" class="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-md">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrAHKjJBM_l41viDEYS72p0AS8HR3oJn5fQQNZUEKdqnolRQrr_spptEJkQkduoJZjcdotHA4_GmimZqCCmIJOF7dkJmz0bixSf4R36xtiV8EeMKTWlkgWNj74hC6i4bxa_uZID33RivcId6VIFFQoYxgTgtsAmMkaZDrzm01hyRRBhsPU0zdyhhnWrfJ8zOmjeRshSar6vaM86a7abAHXHRU6AZDbhuisu0e8i-IrdKRA8Wc1toOcFlzg" alt="Кок-Тобе" class="w-12 h-12 rounded-md object-cover">
+              <div>
+                <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Кок-Тобе</h3>
+                <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">пр. Достык, 104Б · 4.9</p>
+              </div>
+            </div>
+            <span class="material-symbols-outlined text-[20px] text-light-primary dark:text-dark-primary" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">bookmark</span>
+          </a>
+        </div>
+
+        <!-- Tab Panel 3: Saved Routes (Hidden by default) -->
+        <div id="panel-routes" role="tabpanel" class="hidden flex flex-col gap-gutter-sm">
+          <a href="../route-builder/RouteBuilder.html" class="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex items-center justify-between gap-gutter-md">
+            <div>
+              <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Утренний центр Алматы</h3>
+              <p class="font-mono text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">3 остановки · 3.1 км · 42 мин</p>
+            </div>
+            <span class="material-symbols-outlined text-[20px] text-light-primary dark:text-dark-primary" aria-hidden="true">chevron_right</span>
+          </a>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Bottom Tab Navigation Shell (Shell Parity) -->
+    <nav aria-label="Основная навигация" class="fixed bottom-0 inset-x-0 max-w-[390px] mx-auto bg-light-surface-container dark:bg-dark-surface-container border-t border-light-outline-variant dark:border-dark-outline-variant px-gutter-sm py-gutter-sm z-30">
+      <ul class="grid grid-cols-5 items-center">
+        <li>
+          <a href="../map-discovery/MapDiscovery.html" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">explore</span>
+            <span class="font-label text-label-sm">Карта</span>
+          </a>
+        </li>
+        <li>
+          <a href="../place-catalog/PlaceCatalog.html" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">storefront</span>
+            <span class="font-label text-label-sm">Каталог</span>
+          </a>
+        </li>
+        <li>
+          <a href="../route-builder/RouteBuilder.html" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">alt_route</span>
+            <span class="font-label text-label-sm">Маршрут</span>
+          </a>
+        </li>
+        <li>
+          <a href="../social-feed/SocialFeed.html" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">photo_library</span>
+            <span class="font-label text-label-sm">Лента</span>
+          </a>
+        </li>
+        <li>
+          <a href="#profile" aria-current="page" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-primary dark:text-dark-primary">
+            <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">person</span>
+            <span class="font-label text-label-sm">Профиль</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+
+  </div>
+
+  <script>
+    (function () {
+      var themeBtn = document.getElementById('theme-toggle');
+      var themeIcon = document.getElementById('theme-icon');
+      if (themeBtn && themeIcon) {
+        themeBtn.addEventListener('click', function () {
+          var isDark = document.documentElement.classList.toggle('dark');
+          themeIcon.textContent = isDark ? 'light_mode' : 'dark_mode';
+        });
+      }
+
+      var tabs = document.querySelectorAll('.prof-tab');
+      var panels = {
+        diary: document.getElementById('panel-diary'),
+        favorites: document.getElementById('panel-favorites'),
+        routes: document.getElementById('panel-routes')
+      };
+      tabs.forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          var key = tab.getAttribute('data-tab');
+          tabs.forEach(function (t) {
+            t.setAttribute('aria-selected', 'false');
+            t.className = 'prof-tab py-gutter-sm rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change';
+          });
+          tab.setAttribute('aria-selected', 'true');
+          tab.className = 'prof-tab py-gutter-sm rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm shadow-sm transition-colors duration-state-change ease-state-change';
+
+          Object.keys(panels).forEach(function (k) {
+            if (panels[k]) panels[k].classList.toggle('hidden', k !== key);
+          });
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

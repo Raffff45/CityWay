@@ -1,0 +1,385 @@
+<!DOCTYPE html><html lang="ru"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CityWay — Nedelka Coffee</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'brand-violet': '#6759E8',
+        'brand-amber': '#FFB86B',
+        'accent': '#FFB86B',
+        'on-accent': '#1B2032',
+        'accent-container': '#FFEEE0',
+        'on-accent-container': '#492900',
+        'success': '#1D7A52',
+        'on-success': '#FFFFFF',
+        'warning': '#934B00',
+        'on-warning': '#FFFFFF',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'light-primary': '#6759E8',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#E4DFFF',
+        'light-on-primary-container': '#150067',
+        'light-surface': '#F5F6FA',
+        'light-on-surface': '#1B2032',
+        'light-surface-container': '#FFFFFF',
+        'light-surface-container-low': '#EFF0FF',
+        'light-on-surface-variant': '#595E72',
+        'light-outline': '#71768C',
+        'light-outline-variant': '#DDE1FA',
+        'dark-primary': '#8B80FF',
+        'dark-on-primary': '#150067',
+        'dark-primary-container': '#3D28BE',
+        'dark-on-primary-container': '#E4DFFF',
+        'dark-surface': '#1B2032',
+        'dark-on-surface': '#F5F6FA',
+        'dark-surface-container': '#242A40',
+        'dark-surface-container-low': '#161B2D',
+        'dark-on-surface-variant': '#A6AAC2',
+        'dark-outline': '#8B90A6',
+        'dark-outline-variant': '#2B3042',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Sofia Sans Condensed"', 'sans-serif'],
+        'headline': ['"Sofia Sans Condensed"', 'sans-serif'],
+        'title': ['"Mulish"', 'sans-serif'],
+        'body': ['"Mulish"', 'sans-serif'],
+        'label': ['"Mulish"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '40px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['34px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg-mobile': ['24px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '700' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '700' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '700' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '700' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '280ms',
+        'surface-exit': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Mulish:wght@400;500;600;700&amp;family=Sofia+Sans+Condensed:wght@600;700&amp;family=Spline+Sans+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
+
+  <div class="max-w-[390px] mx-auto min-h-[884px] bg-light-surface dark:bg-dark-surface flex flex-col relative pb-24" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Contextual Detail Header -->
+    <header class="sticky top-0 z-20 bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant px-page-margin py-gutter-md flex items-center justify-between gap-gutter-sm">
+      <a href="../place-catalog/PlaceCatalog.html" aria-label="Назад к каталогу" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant shadow-sm hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low transition-colors duration-state-change ease-state-change">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+      </a>
+
+      <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Nedelka Coffee</span>
+
+      <!-- COMPONENT: button-icon -->
+      <button id="save-place-btn" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Добавить в избранное" class="inline-flex items-center justify-center w-11 h-11 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant shadow-sm hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low active:scale-95 transition-[transform,background-color] duration-state-change ease-state-change">
+        <span id="save-icon" class="material-symbols-outlined text-[20px]" aria-hidden="true">bookmark_border</span>
+      </button>
+    </header>
+
+    <main class="px-page-margin pt-gutter-lg flex flex-col gap-gutter-xl">
+
+      <!-- Photo Gallery Section -->
+      <section aria-label="Галерея фотографий" class="flex flex-col gap-gutter-sm">
+        <div class="relative w-full h-56 rounded-xl overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant shadow-sm">
+          <img id="gallery-main" src="https://lh3.googleusercontent.com/aida/ALJJyrC8DleB1u9eyP1l5g3WnPJkuRyiCRZglMSqiW9le6WMbRtr6qXO1TrKKeJnUWexiL_d9Ny2HbnqXu5X9eE57Puizo5v4GtDiUNQUobsW-G4uNg6klMJFnVYNRP52UuNSuZrwbOWGiolOvBBZ2n1VedBI19h39hNd-vTnsp495MjdGEhrkLXPpP_Ij9AjfGk-L4A-BnrbRXHTLFetRW8B7t_jbceQC73q7xtoiZ7vWOx5Z_b0YsMjCmDNgx9eWOJAg" alt="Терраса кофейни Nedelka Coffee" class="w-full h-full object-cover">
+          <div class="absolute bottom-gutter-md left-gutter-md inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-accent text-on-accent font-mono text-label-md tabular-nums shadow-sm">
+            <span class="material-symbols-outlined text-[15px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">star</span>
+            <span>4.8</span>
+            <span class="font-body text-label-sm">· 124 отзыва</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-gutter-sm">
+          <button type="button" data-src="../../images/almaty_coffee_terrace.jpg" data-alt="Терраса кофейни Nedelka Coffee" class="gallery-thumb rounded-lg overflow-hidden h-20 border-2 border-light-primary dark:border-dark-primary">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrC8DleB1u9eyP1l5g3WnPJkuRyiCRZglMSqiW9le6WMbRtr6qXO1TrKKeJnUWexiL_d9Ny2HbnqXu5X9eE57Puizo5v4GtDiUNQUobsW-G4uNg6klMJFnVYNRP52UuNSuZrwbOWGiolOvBBZ2n1VedBI19h39hNd-vTnsp495MjdGEhrkLXPpP_Ij9AjfGk-L4A-BnrbRXHTLFetRW8B7t_jbceQC73q7xtoiZ7vWOx5Z_b0YsMjCmDNgx9eWOJAg" alt="Летняя терраса" class="w-full h-full object-cover">
+          </button>
+          <button type="button" data-src="../../images/nedelka_interior.jpg" data-alt="Интерьер зала Nedelka Coffee" class="gallery-thumb rounded-lg overflow-hidden h-20 border border-light-outline-variant dark:border-dark-outline-variant opacity-80 hover:opacity-100">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrDQ-UKagoWKblTKscN8Sbrnal38EepbDOYLuPEy2xG8bK_bzLkTHYBylka1xYfMoJsfCWhmCzxhboYptXgWSG-KkFlnUZUaXDhy_RNr6-sNzBwCQxkyjhNIOuHVibJho6bX_WxyVE3Pk3UBVG3RvW9aDzxHIFDKNbfU2i8UPIieVa1se_uw18_SxpIs3T3yhqC-dHrsAs_-1NkuOJaCJSt2mr-habx-DQQ6eAURW8wZtpb9JQVre2YQS0Y" alt="Интерьер зала" class="w-full h-full object-cover">
+          </button>
+          <button type="button" data-src="../../images/nedelka_coffee_cup.jpg" data-alt="Флэт уайт и круассан в Nedelka Coffee" class="gallery-thumb rounded-lg overflow-hidden h-20 border border-light-outline-variant dark:border-dark-outline-variant opacity-80 hover:opacity-100">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrC6gmLJzFxFUSCDCQUzxsaD6OdI0EOqj_3hv4tX2xN14jWNSoDCIwfgXQfgiF85GuRoP4kLQtgzUWwdvtHjonuzhWTYvK91CbSiSjeDtRbaH93L2fxiS85V_zr-o9VCgiob9rSRTV8QYrosyNxQq41GK2Z95BiOvmfyhhtUUZmJ3ESmjNJWr6qq8UzhFCsibmzF2383lm7rLdKQxgGP1wWqfagP9VngsYlBpbaHXf6lDJbdsJv4JPr-ckaxqg" alt="Кофе и выпечка" class="w-full h-full object-cover">
+          </button>
+        </div>
+      </section>
+
+      <!-- Place Overview & Attributes -->
+      <section aria-labelledby="place-title" class="flex flex-col gap-gutter-md">
+        <div class="flex flex-col gap-gutter-xs">
+          <div class="flex items-center justify-between gap-gutter-sm">
+            <h1 id="place-title" class="font-headline text-headline-lg-mobile text-light-on-surface dark:text-dark-on-surface">Nedelka Coffee</h1>
+            <span class="px-gutter-sm py-gutter-xs rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container font-mono text-label-sm tabular-nums">350 м</span>
+          </div>
+          <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
+            Спешелти-кофейня в центре Алматы со светлой террасой, авторским рафом и свежей выпечкой с 8 утра.
+          </p>
+        </div>
+
+        <!-- Key Attributes Card -->
+        <div class="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-md">
+          <div class="flex items-center gap-gutter-md">
+            <span class="material-symbols-outlined text-[20px] text-light-primary dark:text-dark-primary" aria-hidden="true">location_on</span>
+            <div class="flex flex-col">
+              <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Адрес</span>
+              <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">ул. Абая, 19 · Алматы</span>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant pt-gutter-md">
+            <span class="material-symbols-outlined text-[20px] text-light-primary dark:text-dark-primary" aria-hidden="true">schedule</span>
+            <div class="flex flex-col">
+              <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">График работы</span>
+              <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface tabular-nums">Открыто сейчас · 08:00 – 22:00</span>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant pt-gutter-md">
+            <span class="material-symbols-outlined text-[20px] text-light-primary dark:text-dark-primary" aria-hidden="true">payments</span>
+            <div class="flex flex-col">
+              <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Средний чек</span>
+              <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface tabular-nums">~3 200 ₸ на человека</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Primary Actions -->
+        <div class="flex items-center gap-gutter-sm">
+          <!-- COMPONENT: button-primary -->
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="flex-1 inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:opacity-95 active:scale-95 transition-[transform,opacity] duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">directions</span>
+            <span data-design-text-token="label-lg">Построить маршрут</span>
+          </button>
+
+          <!-- COMPONENT: button-secondary -->
+          <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-md rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-lg hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low active:scale-95 transition-[transform,background-color] duration-state-change ease-state-change">
+            <span data-design-text-token="label-lg">В прогулку</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Reviews & 5-Point Rating Section -->
+      <section aria-labelledby="reviews-heading" class="flex flex-col gap-gutter-md">
+        <div class="flex items-baseline justify-between gap-gutter-sm">
+          <h2 id="reviews-heading" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Отзывы и рейтинг</h2>
+          <span class="font-mono text-mono-md text-light-primary dark:text-dark-primary tabular-nums">4.8 / 5.0</span>
+        </div>
+
+        <!-- Interactive 5-Star Rating Box -->
+        <div class="rounded-xl bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex items-center justify-between gap-gutter-md">
+          <div class="flex flex-col">
+            <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Ваша оценка</span>
+            <span id="rating-hint" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Нажмите, чтобы оценить место</span>
+          </div>
+          <div class="flex items-center gap-gutter-xs" role="group" aria-label="Оценить по пятибалльной шкале">
+            <button type="button" data-star="1" aria-label="1 звезда" class="rate-star text-light-outline dark:text-dark-outline hover:text-brand-amber">
+              <span class="material-symbols-outlined text-[24px]" aria-hidden="true">star</span>
+            </button>
+            <button type="button" data-star="2" aria-label="2 звезды" class="rate-star text-light-outline dark:text-dark-outline hover:text-brand-amber">
+              <span class="material-symbols-outlined text-[24px]" aria-hidden="true">star</span>
+            </button>
+            <button type="button" data-star="3" aria-label="3 звезды" class="rate-star text-light-outline dark:text-dark-outline hover:text-brand-amber">
+              <span class="material-symbols-outlined text-[24px]" aria-hidden="true">star</span>
+            </button>
+            <button type="button" data-star="4" aria-label="4 звезды" class="rate-star text-light-outline dark:text-dark-outline hover:text-brand-amber">
+              <span class="material-symbols-outlined text-[24px]" aria-hidden="true">star</span>
+            </button>
+            <button type="button" data-star="5" aria-label="5 звёзд" class="rate-star text-light-outline dark:text-dark-outline hover:text-brand-amber">
+              <span class="material-symbols-outlined text-[24px]" aria-hidden="true">star</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Review Card 1 -->
+        <!-- COMPONENT: card-elevated -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md shadow-sm flex flex-col gap-gutter-sm">
+          <header class="flex items-center justify-between gap-gutter-sm">
+            <div class="flex items-center gap-gutter-sm">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrCnAvjBg9i2Ygrg8PZrjXXapIGvEWEx1LL7r9GynVuSAkjQ_ODm4R6xhZlMU3lfoVUBJJaiQLcCrkOBAssDdNhAD0UK5rFHqHN0zpzXawLPPHf2QGmo620yjbA6DbI261Qh9Kl6fAdF86HbL-LJbeYkiCyntXw_FzXv0QkiOtI1xYi7yOlWCkRWH46d174Lofyzh-_hr-YYYO3JaxRRWQa-LZReou2h9-H7L2Rn6TY6jKlTbHk" alt="Тимур Сагындыков" class="w-10 h-10 rounded-full object-cover">
+              <div>
+                <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Тимур С.</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">2 дня назад</p>
+              </div>
+            </div>
+            <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-full bg-accent-container text-on-accent-container font-mono text-label-sm tabular-nums">
+              <span class="material-symbols-outlined text-[13px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">star</span>
+              5.0
+            </span>
+          </header>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
+            Лучший флэт уайт в районе Абая и очень уютная терраса утром. Удобно зайти перед прогулкой по центру.
+          </p>
+        </article>
+
+        <!-- Review Card 2 -->
+        <!-- COMPONENT: card-elevated -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md shadow-sm flex flex-col gap-gutter-sm">
+          <header class="flex items-center justify-between gap-gutter-sm">
+            <div class="flex items-center gap-gutter-sm">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrCdbNgsq2KmaQi_vussEG63kGrcirqnq0knlZALIIBMa8u1bjTJMQi40wn4YTeti86eosITraksl8QZ3RXgE7LKamzbtV2oOCuIKpVM_cigp4p-xDHdZApsaxuNFKl7qoIbfWsw74nOgNXRJHP0SNqPnBhr_2cyfl5Q3u8kaHJybew_v-zpvQDECe_KvcKxiUPD-pBe4dyIHuI4b1B9-rOIQHqhaO1u_TbLtsPHjZGfddXx1m6n-_sr" alt="Айгерим Нурланова" class="w-10 h-10 rounded-full object-cover">
+              <div>
+                <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Айгерим Н.</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">На прошлой неделе</p>
+              </div>
+            </div>
+            <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-full bg-accent-container text-on-accent-container font-mono text-label-sm tabular-nums">
+              <span class="material-symbols-outlined text-[13px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">star</span>
+              4.8
+            </span>
+          </header>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">
+            Свежие миндальные круассаны и спокойная атмосфера. Вечером лучше занимать столик на веранде.
+          </p>
+        </article>
+      </section>
+
+    </main>
+
+    <!-- Bottom Tab Navigation Shell (Shell Parity) -->
+    <nav aria-label="Основная навигация" class="fixed bottom-0 inset-x-0 max-w-[390px] mx-auto bg-light-surface-container dark:bg-dark-surface-container border-t border-light-outline-variant dark:border-dark-outline-variant px-gutter-sm py-gutter-sm z-30">
+      <ul class="grid grid-cols-5 items-center">
+        <li>
+          <a href="../map-discovery/MapDiscovery.html" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">explore</span>
+            <span class="font-label text-label-sm">Карта</span>
+          </a>
+        </li>
+        <li>
+          <a href="../place-catalog/PlaceCatalog.html" aria-current="page" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-primary dark:text-dark-primary">
+            <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">storefront</span>
+            <span class="font-label text-label-sm">Каталог</span>
+          </a>
+        </li>
+        <li>
+          <a href="#routes" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">alt_route</span>
+            <span class="font-label text-label-sm">Маршрут</span>
+          </a>
+        </li>
+        <li>
+          <a href="#feed" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">photo_library</span>
+            <span class="font-label text-label-sm">Лента</span>
+          </a>
+        </li>
+        <li>
+          <a href="#profile" class="flex flex-col items-center gap-gutter-xs py-gutter-xs text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">person</span>
+            <span class="font-label text-label-sm">Профиль</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+
+  </div>
+
+  <script>
+    (function () {
+      var mainImg = document.getElementById('gallery-main');
+      var thumbs = document.querySelectorAll('.gallery-thumb');
+      thumbs.forEach(function (thumb) {
+        thumb.addEventListener('click', function () {
+          mainImg.src = thumb.getAttribute('data-src');
+          mainImg.alt = thumb.getAttribute('data-alt');
+          thumbs.forEach(function (t) {
+            t.className = 'gallery-thumb rounded-lg overflow-hidden h-20 border border-light-outline-variant dark:border-dark-outline-variant opacity-80 hover:opacity-100';
+          });
+          thumb.className = 'gallery-thumb rounded-lg overflow-hidden h-20 border-2 border-light-primary dark:border-dark-primary';
+        });
+      });
+
+      var stars = document.querySelectorAll('.rate-star');
+      var hint = document.getElementById('rating-hint');
+      stars.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var val = parseInt(btn.getAttribute('data-star'), 10);
+          stars.forEach(function (s, i) {
+            var icon = s.querySelector('.material-symbols-outlined');
+            if (i < val) {
+              s.className = 'rate-star text-brand-amber';
+              icon.style.fontVariationSettings = "'FILL' 1";
+            } else {
+              s.className = 'rate-star text-light-outline dark:text-dark-outline';
+              icon.style.fontVariationSettings = "'FILL' 0";
+            }
+          });
+          if (hint) hint.textContent = 'Спасибо! Ваша оценка: ' + val + ' из 5';
+        });
+      });
+
+      var saveBtn = document.getElementById('save-place-btn');
+      var saveIcon = document.getElementById('save-icon');
+      if (saveBtn && saveIcon) {
+        saveBtn.addEventListener('click', function () {
+          var saved = saveIcon.textContent === 'bookmark';
+          saveIcon.textContent = saved ? 'bookmark_border' : 'bookmark';
+          saveIcon.style.fontVariationSettings = saved ? "'FILL' 0" : "'FILL' 1";
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>
