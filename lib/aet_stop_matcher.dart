@@ -25,16 +25,30 @@ class _StopCandidate {
 class AetStopMatcher {
   static double km(LatLng a,LatLng b)=>
     const Distance(roundResult:false,calculator:Haversine()).distance(a,b)/1000;
-  static String normalize(String value){
+  static String _words(String value){
     var s=value.toLowerCase();
     const replacements={'ё':'е','ә':'а','ғ':'г','қ':'к','ң':'н','ө':'о','ұ':'у','ү':'у','і':'и','һ':'х'};
     for(final e in replacements.entries){s=s.replaceAll(e.key,e.value);}
     s=s.replaceAll(RegExp(r'[^a-zа-я0-9]+'),' ').trim();
     s=' $s ';
-    for(final phrase in ['к си','д лы','ш а','ы а','ул','улица','проспект','пр','данг','кошеси','мкр']){
+    for(final phrase in ['к си','д лы','ш а','ы а','ул','улица','проспект','пр','данг','кошеси','мкр','дангылы','микрорайон','киылысы','косеси']){
       s=s.replaceAll(' $phrase ',' ');
     }
-    return s.replaceAll(' ','');
+    return s.trim();
+  }
+  static String normalize(String value)=>_words(value).replaceAll(' ','');
+  // Russian street names frequently use a genitive ending in OSM and
+  // a nominative ending in the carrier list. Exact names still win.
+  static String _variant(String value){
+    const endings={'ского':'ский','цкого':'цкий','овой':'ова','ова':'ов','ева':'ев','ина':'ин','ына':'ын'};
+    return _words(value).split(' ').map((word){
+      for(final e in endings.entries){
+        if(word.length>=e.key.length+3&&word.endsWith(e.key)){
+          return word.substring(0,word.length-e.key.length)+e.value;
+        }
+      }
+      return word;
+    }).join();
   }
   static String routeKey(String kind,String ref)=>'$kind/${ref.trim().toLowerCase()}';
   static List<Map> _elements(String? raw){
@@ -78,6 +92,7 @@ class AetStopMatcher {
       }
     }
     final index=<String,Map<String,_StopCandidate>>{};
+    final variants=<String,Map<String,_StopCandidate>>{};
     for(final entry in nodes.entries){
       final e=entry.value;
       final t=e['tags'] as Map? ?? {};
@@ -91,16 +106,22 @@ class AetStopMatcher {
       final candidate=_StopCandidate(entry.key,LatLng(lat.toDouble(),lon.toDouble()),
         t['public_transport']=='platform'||t['highway']=='bus_stop');
       for(final key in ['name','name:ru','name:kk','name:en','official_name','official_name:ru','official_name:kk','old_name']){
-        final name=normalize((t[key]??'').toString());
-        if(name.length<4)continue;
-        (index[name]??={})[entry.key]=candidate;
+        for(final alias in (t[key]??'').toString().split(';')){
+          final name=normalize(alias);
+          if(name.length>=4){(index[name]??={})[entry.key]=candidate;}
+          final variant=_variant(alias);
+          if(variant.length>=4){(variants[variant]??={})[entry.key]=candidate;}
+        }
       }
     }
-    _StopCandidate? locate(String name,Set<String> routeMembers){
-      final all=index[normalize(name)]?.values.toList()??[];
-      if(all.isEmpty)return null;
+    List<_StopCandidate> candidatesFor(String name,Set<String> routeMembers){
+      final exact=index[normalize(name)];
+      final all=(exact??variants[_variant(name)])?.values.toList()??<_StopCandidate>[];
       final own=all.where((s)=>routeMembers.contains(s.id)).toList();
-      final candidates=own.isNotEmpty?own:all;
+      return own.isNotEmpty?own:all;
+    }
+    _StopCandidate? locate(List<_StopCandidate> candidates){
+      if(candidates.isEmpty)return null;
       // Refuse an ambiguous name if candidate locations are farther apart
       // than 100 m. Multiple representations of one stop are acceptable.
       for(var i=0;i<candidates.length;i++){
@@ -123,8 +144,23 @@ class AetStopMatcher {
         if(current.length>=2){result.add(MatchedAetSegment(direction,List.unmodifiable(current)));}
         current.clear();
       }
-      for(final name in direction.stops){
-        final candidate=locate(name,own);
+      final candidates=direction.stops.map((name)=>candidatesFor(name,own)).toList();
+      final picks=candidates.map(locate).toList();
+      // Resolve a repeated name only between two already located neighbors.
+      // If several distinct sites remain possible, keep the gap.
+      for(var i=1;i<picks.length-1;i++){
+        if(picks[i]!=null)continue;
+        final before=picks[i-1],after=picks[i+1];
+        if(before==null||after==null)continue;
+        final nearby=candidates[i].where((candidate){
+          final a=km(before.point,candidate.point),b=km(after.point,candidate.point);
+          return a>=.02&&a<=1.8&&b>=.02&&b<=1.8;
+        }).toList();
+        picks[i]=locate(nearby);
+      }
+      for(var i=0;i<direction.stops.length;i++){
+        final name=direction.stops[i];
+        final candidate=picks[i];
         if(candidate==null){flush();continue;}
         if(current.isNotEmpty){
           final d=km(current.last.point,candidate.point);

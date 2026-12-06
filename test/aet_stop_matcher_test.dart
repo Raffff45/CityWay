@@ -20,7 +20,7 @@ void main(){
     expect(ride.stages.any((s)=>s.ride?.ref=='32'),isTrue);
   });
   test('missing or ambiguous stop never creates a connection',(){
-    final data=raw([stop(1,'Парк',76.90),stop(2,'Вокзал',76.92),stop(3,'Музей',76.91),stop(4,'Музей',77.0)]);
+    final data=raw([stop(1,'Парк',76.90),stop(2,'Вокзал',76.92),stop(3,'Музей',76.91),stop(4,'Музей',76.914)]);
     const official=[AetDirection('bus','32','Вокзал',['Парк','Музей','Вокзал'])];
     expect(AetStopMatcher.match(routeRaw:null,stopRaw:data,official:official),isEmpty);
   });
@@ -30,6 +30,18 @@ void main(){
     const official=[AetDirection('bus','32','Вокзал',['Парк','Вокзал'])];
     final matched=AetStopMatcher.match(routeRaw:data,official:official);
     expect(matched.single.stops.first.point.longitude,76.90);
+  });
+  test('Russian genitive and semicolon aliases match carrier names',(){
+    final data=raw([stop(1,'Крылова',76.90),stop(2,'Гончарова;Гончаров',76.91)]);
+    const official=[AetDirection('bus','50','Гончаров',['Крылов к-сі','Гончаров к-сі'])];
+    final matched=AetStopMatcher.match(routeRaw:null,stopRaw:data,official:official);
+    expect(matched.single.stops.map((s)=>s.name),['Крылов к-сі','Гончаров к-сі']);
+  });
+  test('two nearby anchors resolve a distant duplicate stop name',(){
+    final data=raw([stop(1,'Парк',76.90),stop(2,'Музей',76.91),stop(3,'Музей',77.0),stop(4,'Вокзал',76.92)]);
+    const official=[AetDirection('bus','50','Вокзал',['Парк','Музей','Вокзал'])];
+    final matched=AetStopMatcher.match(routeRaw:null,stopRaw:data,official:official);
+    expect(matched.single.stops[1].point.longitude,76.91);
   });
   test('opposite official directions retain their own stop order',(){
     final data=raw([stop(1,'Парк',76.90),stop(2,'Вокзал',76.91)]);
