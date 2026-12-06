@@ -93,7 +93,7 @@ class _JourneyScreenState extends State<JourneyScreen> {
         const SizedBox(width:10),Expanded(child:Text(recommended?'Рекомендуемый маршрут':r.title,style:const TextStyle(fontWeight:FontWeight.w700))),
       ]),
       const SizedBox(height:8),Text(r.partial?'Доступный участок до «${r.direction}»':'В сторону «${r.direction}»'),
-      const SizedBox(height:5),Text('${r.stops.length-1} ост. · ${minutes(r.minutes)} с ожиданием',style:Theme.of(context).textTheme.bodySmall),
+      const SizedBox(height:5),Text('${r.stops.length-1} ${r.partial?'известных ост.':'ост.'} · ${minutes(r.minutes)} с ожиданием',style:Theme.of(context).textTheme.bodySmall),
       const SizedBox(height:6),
       ExpansionTile(
         tilePadding:EdgeInsets.zero,childrenPadding:EdgeInsets.zero,maintainState:true,
@@ -199,11 +199,11 @@ class _JourneyScreenState extends State<JourneyScreen> {
             leading:Icon(option==i?Icons.check_circle:Icons.radio_button_unchecked),
             title:Text(optionLabel(options[i])),
             subtitle:Text(i==option?'Выбранный вариант':'Другой вариант'),
-            trailing:Text('~${(options[i].seconds/60).ceil()} мин'),
+            trailing:Text('~${(options[i].seconds/60).ceil()} мин · ${options[i].km.toStringAsFixed(1)} км'),
             onTap:()=>chooseOption(i),
           )),
         ],
-        if(selectedRoute.schematic)Text('Схема по остановкам. Время, ожидание и расстояния приблизительные. Нет данных о движении транспорта в реальном времени. На восстановленных участках сторона посадки не подтверждена.',style:Theme.of(context).textTheme.bodySmall),
+        if(selectedRoute.schematic)Text('Схема по остановкам. Время, ожидание и расстояния приблизительные. Нет данных о движении транспорта в реальном времени. На восстановленных участках возможны пропущенные остановки; сторона посадки не подтверждена.',style:Theme.of(context).textTheme.bodySmall),
         if(completed)...[
           const SizedBox(height:16),panel(const Column(children:[Icon(Icons.check_circle_outline,size:44,color:Color(0xff16864b)),Text('Поездка завершена',style:TextStyle(fontWeight:FontWeight.w800,fontSize:22)),Text('Вы вручную отметили все этапы выполненными.')])),
         ]else if(navigating)...[

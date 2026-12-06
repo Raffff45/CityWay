@@ -55,7 +55,7 @@ class _TransitScreenState extends State<TransitScreen>{
             const SizedBox(height:5),
             Text('Троллейбусы: ${counts[TransitKind.trolleybus]??0} · Метро: ${counts[TransitKind.metro]??0}'),
             Text('В базе: ${all.length} участков и направлений · Найдено: ${list.length}'),
-            if(all.any((l)=>l.partial))Text('Неполных участков: ${all.where((l)=>l.partial).length}. Разрывы не соединяются при построении поездки.'),
+            if(all.any((l)=>l.partial))Text('Неполных участков: ${all.where((l)=>l.partial).length}. Короткие пропуски по списку перевозчика показаны схематически.'),
             if(names.total>0)Text('Названия указаны у ${names.total-names.unnamed} из ${names.total} записей остановок (с учётом повторов).'),
             if(names.unnamed>0)const Text('Остановки без названия сохранены на карте по координатам.'),
             if(AetCatalog.notice!=null)Text(AetCatalog.notice!),

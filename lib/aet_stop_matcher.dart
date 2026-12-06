@@ -20,7 +20,8 @@ class _StopCandidate {
 }
 
 /// Match carrier stop names to existing OSM stop locations. Only use
-/// geographically unambiguous matches and consecutive carrier stops.
+/// geographically unambiguous anchors in carrier order. A short run of
+/// unnamed-coordinate stops can be omitted from the schematic geometry.
 /// These are approximate stop locations, not confirmed platform sides.
 class AetStopMatcher {
   static double km(LatLng a,LatLng b)=>
@@ -158,17 +159,26 @@ class AetStopMatcher {
         }).toList();
         picks[i]=locate(nearby);
       }
+      var previousIndex=-1;
       for(var i=0;i<direction.stops.length;i++){
         final name=direction.stops[i];
         final candidate=picks[i];
-        if(candidate==null){flush();continue;}
+        if(candidate==null){
+          // Ambiguous coordinates are not safe anchors. Only skip stops
+          // for which the index has no candidate at all.
+          if(candidates[i].isNotEmpty){flush();}
+          continue;
+        }
         if(current.isNotEmpty){
+          final missing=i-previousIndex-1;
           final d=km(current.last.point,candidate.point);
-          // Never skip an unlocated stop or link geographically implausible
-          // neighbors. Do not use two names at the same location as a ride.
-          if(d>1.8||d<.02){flush();}
+          final limit=missing==0?1.8:.9*(missing+1);
+          // The carrier confirms the ordering, but intermediate coordinates
+          // are unknown. Bound the gap and keep the geometry schematic.
+          if(missing>2||d>limit||d<.02){flush();}
         }
         current.add(MatchedAetStop(name,candidate.point));
+        previousIndex=i;
       }
       flush();
     }

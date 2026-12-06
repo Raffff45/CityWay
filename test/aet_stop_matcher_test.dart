@@ -43,6 +43,17 @@ void main(){
     final matched=AetStopMatcher.match(routeRaw:null,stopRaw:data,official:official);
     expect(matched.single.stops[1].point.longitude,76.91);
   });
+  test('up to two missing coordinates retain carrier ordering without inventing stops',(){
+    final data=raw([stop(1,'Парк',76.90),stop(2,'Вокзал',76.92)]);
+    const official=[AetDirection('bus','50','Вокзал',['Парк','Неизвестная А','Неизвестная Б','Вокзал'])];
+    final result=AetStopMatcher.match(routeRaw:null,stopRaw:data,official:official);
+    expect(result.single.stops.map((s)=>s.name),['Парк','Вокзал']);
+  });
+  test('long unlocated runs remain disconnected',(){
+    final data=raw([stop(1,'Парк',76.90),stop(2,'Вокзал',76.92)]);
+    const official=[AetDirection('bus','50','Вокзал',['Парк','Неизвестная А','Неизвестная Б','Неизвестная В','Вокзал'])];
+    expect(AetStopMatcher.match(routeRaw:null,stopRaw:data,official:official),isEmpty);
+  });
   test('opposite official directions retain their own stop order',(){
     final data=raw([stop(1,'Парк',76.90),stop(2,'Вокзал',76.91)]);
     const official=[AetDirection('bus','32','Вокзал',['Парк','Вокзал']),AetDirection('bus','32','Парк',['Вокзал','Парк'])];

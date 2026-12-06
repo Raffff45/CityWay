@@ -437,6 +437,7 @@ out body;
     Set<String> keys(RoadRoute r)=>r.stages.where((s)=>s.ride!=null).map((s)=>'${s.ride!.kind.name}/${s.ride!.ref.toLowerCase().trim()}').toSet();
     String signature(RoadRoute r)=>r.stages.where((s)=>s.ride!=null).map((s)=>'${s.ride!.kind.name}/${s.ride!.ref}/${s.ride!.stops.first.point}/${s.ride!.stops.last.point}').join('|');
     final options=<RoadRoute>[];
+    RoadRoute? shorterChoice;
     final seen=<String>{signature(first)};
     final seenExclusions=<String>{};
     final pending=<Set<String>>[];
@@ -448,6 +449,10 @@ out body;
       }
     }
     enqueue({},first);
+    if(destinations.length==1&&keys(first).isNotEmpty){
+      final shorter=buildFromLines(origin,destinations,lines,destinationNames:destinationNames,distanceWeight:3);
+      if(shorter.km+0.4<first.km&&seen.add(signature(shorter))){shorterChoice=shorter;enqueue({},shorter);}
+    }
     // Bounded breadth-first search: alternatives themselves can generate new
     // exclusions, so a direct trip can have more than one alternative.
     int attempts=0;
@@ -478,12 +483,18 @@ out body;
       }
     }
     options.sort((a,b)=>a.seconds.compareTo(b.seconds));
-    return RoadRoute(points:first.points,km:first.km,seconds:first.seconds,instructions:first.instructions,
-      schematic:first.schematic,stages:first.stages,alternatives:List.unmodifiable(options.take(3)));
+    // A shorter itinerary can be recommended when its additional time is
+    // modest; retain the time-optimized choice for comparison.
+    final short=shorterChoice;
+    final primary=short!=null&&short.km<=first.km*.8&&short.seconds<=first.seconds*1.25+180?short:first;
+    final useShort=identical(primary,short);
+    final selectedOptions=<RoadRoute>[if(short!=null)(useShort?first:short),...options.take(short==null?3:2)];
+    return RoadRoute(points:primary.points,km:primary.km,seconds:primary.seconds,instructions:primary.instructions,
+      schematic:primary.schematic,stages:primary.stages,alternatives:List.unmodifiable(selectedOptions));
   }
   // Search direct trips and trips with up to two transfers. The transfer grid avoids
   // comparing all pairs of stops repeatedly. Time is an estimate, not a timetable.
-  static RoadRoute buildFromLines(LatLng origin,List<LatLng> destinations,List<BusLine> lines,{List<String> destinationNames=const []}){
+  static RoadRoute buildFromLines(LatLng origin,List<LatLng> destinations,List<BusLine> lines,{List<String> destinationNames=const [],double distanceWeight=0}){
     if(destinations.isEmpty)throw ArgumentError('Не указано место назначения');
     // Deterministic tie-breaking, independent of the order of OSM relations.
     final directions=lines.where((l)=>l.stops.length>=2).toList()..sort((a,b){
@@ -542,50 +553,54 @@ out body;
       // Three rounds = at most three vehicles (two transfers). Within each
       // round scan each directed line in order, using the best previous
       // arrival at a nearby stop. No invented bus edges.
-      void consider(List<_Ride> rides,double minutes){
-        final score=minutes+(rides.length-1)*4;
+      void consider(List<_Ride> rides,double minutes,double distance){
+        final score=minutes+(rides.length-1)*4+distanceWeight*distance;
         if(score<bestScore-1e-8||((score-bestScore).abs()<1e-8&&minutes<bestMinutes)){
           bestScore=score;bestMinutes=minutes;best=rides;
         }
       }
-      var previousRound=<(int,int),List<({LatLng point,List<_Ride> rides,double minutes})>>{};
+      var previousRound=<(int,int),List<({LatLng point,List<_Ride> rides,double minutes,double distance})>>{};
       for(var round=0;round<3;round++){
-        final next=<(int,int),List<({LatLng point,List<_Ride> rides,double minutes})>>{};
+        final next=<(int,int),List<({LatLng point,List<_Ride> rides,double minutes,double distance})>>{};
         for(final l in directions){
           final v=prefix[l]!;
           int? boardIndex;double boardBase=double.infinity;
+          double boardMinutes=0,boardDistance=0;
           List<_Ride> boardPath=const [];
           for(var i=0;i<l.stops.length;i++){
             final stop=l.stops[i];
             if(boardIndex!=null&&stop.canExit){
-              final duration=boardBase+v[i]/l.kind.speed*60+l.kind.wait;
+              final traveled=v[i]-v[boardIndex];
+              final duration=boardMinutes+traveled/l.kind.speed*60+l.kind.wait;
+              final distance=boardDistance+traveled;
               final path=[...boardPath,_Ride(l,boardIndex,i)];
               final endDistance=km(stop.point,target);
-              if(endDistance<=1.6){consider(path,duration+walk(endDistance));}
-              if(round<2&&duration<bestScore){
-                (next[cell(stop.point)]??=[]).add((point:stop.point,rides:path,minutes:duration));
+              if(endDistance<=1.6){consider(path,duration+walk(endDistance),distance+endDistance*1.25);}
+              if(round<2&&duration+distanceWeight*distance<bestScore){
+                (next[cell(stop.point)]??=[]).add((point:stop.point,rides:path,minutes:duration,distance:distance));
               }
             }
             if(!stop.canBoard||i==l.stops.length-1)continue;
-            double access=double.infinity;List<_Ride> path=const [];
+            double access=double.infinity;double accessDistance=0;List<_Ride> path=const [];
             if(round==0){
               final d=km(start,stop.point);
-              if(d<=1.6){access=walk(d);}
+              if(d<=1.6){access=walk(d);accessDistance=d*1.25;}
             }else{
               final key=cell(stop.point);
               for(var dx=-2;dx<=2;dx++){for(var dy=-2;dy<=2;dy++){
-                for(final candidate in previousRound[(key.$1+dx,key.$2+dy)]??const <({LatLng point,List<_Ride> rides,double minutes})>[]){
+                for(final candidate in previousRound[(key.$1+dx,key.$2+dy)]??const <({LatLng point,List<_Ride> rides,double minutes,double distance})>[]){
                   final last=candidate.rides.last.line;
                   if(last.kind==l.kind&&last.ref==l.ref)continue;
                   final d=km(candidate.point,stop.point);
                   if(d>.45)continue;
                   final cost=candidate.minutes+walk(d);
-                  if(cost<access){access=cost;path=candidate.rides;}
+                  final distance=candidate.distance+d*1.25;
+                  if(cost+distanceWeight*distance<access+distanceWeight*accessDistance){access=cost;accessDistance=distance;path=candidate.rides;}
                 }
               }}
             }
-            final base=access-v[i]/l.kind.speed*60;
-            if(base<boardBase){boardBase=base;boardIndex=i;boardPath=path;}
+            final base=access+distanceWeight*accessDistance-v[i]*(60/l.kind.speed+distanceWeight);
+            if(base<boardBase){boardBase=base;boardIndex=i;boardPath=path;boardMinutes=access;boardDistance=accessDistance;}
           }
         }
         if(next.isEmpty)break;
@@ -603,7 +618,7 @@ out body;
         final first=r.stops.first,last=r.stops.last;
         instructions.add('Пешком около ${(km(previous,first.point)*1250).round()} м → ${first.name}');
         walkingStage(previous,first.point,previousName,first.name);
-        instructions.add('${r.line.title}: ${first.name} → ${last.name} (${r.to-r.from} ост.)');
+        instructions.add('${r.line.title}: ${first.name} → ${last.name} (${r.to-r.from} ${r.line.partial?'известных ост.':'ост.'})');
         final option=describe(r);
         stages.add(JourneyStage(kind:option.kind,from:first.name,to:last.name,points:option.points,
           minutes:option.minutes,meters:(prefix[r.line]![r.to]-prefix[r.line]![r.from])*1000,

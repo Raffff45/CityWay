@@ -162,6 +162,20 @@ void main(){
     expect(walking.stages.last.to,'Музей');
     expect(walking.schematic,isTrue);
   });
+  test('short-distance option is independently optimized',(){
+    const origin=LatLng(43.25,76.90),target=LatLng(43.25,76.96);
+    const lines=[
+      BusLine('50','Direct',[BusStop('A',origin),BusStop('B',target)],kind:TransitKind.bus),
+      BusLine('A','Fast detour',[BusStop('A',origin),BusStop('Detour',LatLng(43.28,76.93)),BusStop('B',target)],kind:TransitKind.metro),
+    ];
+    final fastest=TransitService.buildFromLines(origin,[target],lines);
+    final shorter=TransitService.buildFromLines(origin,[target],lines,distanceWeight:3);
+    expect(shorter.km,lessThan(fastest.km));
+    expect(shorter.seconds/60,closeTo(shorter.stages.fold<double>(0,(n,v)=>n+v.minutes),.0001));
+    final options=TransitService.buildOptions(origin,[target],lines);
+    expect(options.stages.any((s)=>s.ride?.ref=='50'),isTrue);
+    expect(options.alternatives.any((v)=>v.stages.any((s)=>s.ride?.ref=='A')),isTrue);
+  });
   test('station directory includes Kalkaman',(){
     expect(TransitService.metroStations.length,12);
     expect(TransitService.metroStations.last,'Калкаман');
