@@ -44,6 +44,7 @@ class _TransitScreenState extends State<TransitScreen>{
         if(all.isEmpty&&snapshot.connectionState!=ConnectionState.done)return const Center(child:CircularProgressIndicator());
         if(all.isEmpty&&snapshot.hasError)return Center(child:Padding(padding:const EdgeInsets.all(20),child:Column(mainAxisSize:MainAxisSize.min,children:[const Text('Не удалось загрузить маршруты. Проверьте интернет.'),TextButton(onPressed:()=>setState(()=>data=TransitService.load(refresh:true)),child:const Text('Повторить'))])));
         final counts=TransitService.routeCounts(all);
+        final names=TransitService.stopNameCoverage(all);
         final numeric=RegExp(r'^\d+$').hasMatch(query);
         final list=all.where((l)=>(kind==null||l.kind==kind)&&(!nearby||gps!=null&&distance(l)<=.8)&&(numeric?l.ref.toLowerCase()==query:'${l.ref} ${l.name} ${l.stops.map((s)=>s.name).join(' ')}'.toLowerCase().contains(query))).toList();
         if(nearby&&gps!=null)list.sort((a,b)=>distance(a).compareTo(distance(b)));
@@ -53,6 +54,8 @@ class _TransitScreenState extends State<TransitScreen>{
             const SizedBox(height:5),
             Text('Троллейбусы: ${counts[TransitKind.trolleybus]??0} · Метро: ${counts[TransitKind.metro]??0}'),
             Text('В базе: ${all.length} направлений · Найдено: ${list.length}'),
+            if(names.total>0)Text('Названия указаны у ${names.total-names.unnamed} из ${names.total} записей остановок (с учётом повторов).'),
+            if(names.unnamed>0)const Text('Остановки без названия сохранены на карте по координатам.'),
             if(TransitService.updatedAt!=null)Text('Обновлено: ${TransitService.updatedAt!.toLocal().toIso8601String().split('T').first}'),
             if(TransitService.loadNotice!=null)Text(TransitService.loadNotice!),
             TextButton.icon(onPressed:()=>launchUrl(Uri.parse('https://www.gov.kz/org/almaty-upt/activities/11208?lang=ru&parentId=11207')),icon:const Icon(Icons.open_in_new,size:17),label:const Text('Реестр перевозчиков Алматы')),

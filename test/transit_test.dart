@@ -51,6 +51,21 @@ void main(){
     expect(TransitService.routeCounts(lines)[TransitKind.bus],1);
     expect(lines.map((l)=>l.stops.first.name).toSet(),{'A','B'});
   });
+  test('stop area fills missing name without replacing a named stop',(){
+    final raw=jsonEncode({'elements':[
+      {'type':'relation','id':100,'tags':{'type':'route','route':'bus','ref':'42'},'members':[{'type':'node','ref':1,'role':'stop'},{'type':'node','ref':2,'role':'stop'},{'type':'node','ref':3,'role':'stop'},{'type':'node','ref':4,'role':'stop'}]},
+      {'type':'node','id':1,'lat':43.25,'lon':76.90,'tags':{'public_transport':'stop_position','name':' '}},
+      {'type':'node','id':2,'lat':43.25,'lon':76.92,'tags':{'highway':'bus_stop','name:kk':'Алтынсарин'}},
+      {'type':'node','id':3,'lat':43.25,'lon':76.94,'tags':{'public_transport':'stop_position'}},
+      {'type':'node','id':4,'lat':43.25,'lon':76.96,'tags':{'public_transport':'stop_position'}},
+      {'type':'node','id':5,'lat':43.25,'lon':76.9401,'tags':{'public_transport':'platform','name':'Парк'}},
+      {'type':'relation','id':101,'tags':{'public_transport':'stop_area','name:ru':'Скрябина'},'members':[{'type':'node','ref':1,'role':'stop'}]},
+      {'type':'relation','id':102,'tags':{'public_transport':'stop_area'},'members':[{'type':'node','ref':3,'role':'stop'},{'type':'node','ref':5,'role':'platform'}]},
+    ]});
+    final lines=TransitService.parse(raw);
+    expect(lines.single.stops.map((s)=>s.name).toList(),['Скрябина','Алтынсарин','Парк',TransitService.unknownStopName]);
+    expect(TransitService.stopNameCoverage(lines),(total:4,unnamed:1));
+  });
   test('station directory includes Kalkaman',(){
     expect(TransitService.metroStations.length,12);
     expect(TransitService.metroStations.last,'Калкаман');

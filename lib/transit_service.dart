@@ -32,7 +32,8 @@ class _Ride {
   List<BusStop> get stops=>line.stops.sublist(from,to+1);
 }
 class TransitService {
-  static const _cache='cityway_transit_osm_v3';
+  static const _cache='cityway_transit_osm_v4';
+  static const _namesPreviousCache='cityway_transit_osm_v3';
   static const _previousCache='cityway_transit_osm_v2';
   static const _oldCache='cityway_bus_osm_v1';
   // Discover individual route relations AND route masters; load their full
@@ -54,6 +55,18 @@ rel["type"="route_master"]["route_master"~"^(bus|trolleybus|subway)$"](43.10,76.
   way(r.routes)["public_transport"="platform"];
   way(r.routes)["highway"="bus_stop"];
   way(r.routes)["railway"="platform"];
+)->.stops;
+.stops out center;
+(
+  rel(bn.stops)["public_transport"="stop_area"];
+  rel(bw.stops)["public_transport"="stop_area"];
+)->.areas;
+.areas out body;
+(
+  node(r.areas);
+  way(r.areas)["public_transport"="platform"];
+  way(r.areas)["railway"="platform"];
+  way(r.areas)["railway"="station"];
 );
 out center;
 ''';
@@ -68,9 +81,44 @@ out center;
   // Coordinates and routable directions come from OSM rather than invented points.
   static const metroStations=['Райымбек батыра','Жибек Жолы','Алмалы','Абая','Байконур','Театр имени Мухтара Ауэзова','Алатау','Сайран','Москва','Сарыарка','Бауыржан Момышулы','Калкаман'];
   static double km(LatLng a,LatLng b)=>const Distance().as(LengthUnit.Kilometer,a,b);
+  static const unknownStopName='Остановка без названия';
+  static String? _stopName(Map tags){
+    for(final key in ['name:ru','name','official_name:ru','official_name','name:kk','name:en','short_name']){
+      final value=tags[key]?.toString().trim();
+      if(value!=null&&value.isNotEmpty&&value!='-'&&value!=unknownStopName)return value;
+    }
+    return null;
+  }
   static List<BusLine> parse(String raw){
     final elements=(jsonDecode(raw)['elements'] as List).cast<Map>();
     final nodes=<String,Map>{for(final e in elements) '${e['type']}/${e['id']}':e};
+    // An explicitly linked stop area can supply the missing name of a platform
+    // or stop_position. Do not guess a name from a nearby unrelated stop.
+    final areaNames=<String,Set<String>>{};
+    for(final area in elements){
+      final tags=area['tags'] as Map? ?? {};
+      if(area['type']!='relation'||tags['public_transport']!='stop_area')continue;
+      final members=(area['members'] as List? ?? []).whereType<Map>().toList();
+      final direct=_stopName(tags);
+      final siblingNames=<String>{};
+      if(direct==null){
+        for(final member in members){
+          final node=nodes['${member['type']}/${member['ref']}'];
+          final t=node?['tags'] as Map? ?? {};
+          final role=(member['role']??'').toString();
+          if(!role.startsWith('stop')&&!role.startsWith('platform')&&
+            !['platform','stop_position','station'].contains(t['public_transport'])&&
+            t['highway']!='bus_stop'&&!['station','halt','platform'].contains(t['railway']))continue;
+          final name=_stopName(t);if(name!=null){siblingNames.add(name);}
+        }
+      }
+      final name=direct??(siblingNames.length==1?siblingNames.single:null);
+      if(name==null)continue;
+      for(final member in members){
+        final key='${member['type']}/${member['ref']}';
+        (areaNames[key]??=<String>{}).add(name);
+      }
+    }
     final masters=<String,Map>{};
     for(final e in elements){
       final tags=e['tags'] as Map? ?? {};
@@ -101,7 +149,8 @@ out center;
         final lat=n['lat']??n['center']?['lat'],lon=n['lon']??n['center']?['lon'];
         if(lat is! num||lon is! num)continue;
         final p=LatLng(lat.toDouble(),lon.toDouble());
-        final name=(t['name:ru']??t['name']??'Остановка без названия').toString();
+        final area=areaNames['${m['type']}/${m['ref']}'];
+        final name=_stopName(t)??(area!=null&&area.length==1?area.single:unknownStopName);
         final stop=BusStop(name,p,canBoard:!role.endsWith('exit_only'),canExit:!role.endsWith('entry_only'));
         if(stops.isNotEmpty&&km(stops.last.point,p)<0.075&&
             (stops.last.name==name||stops.last.name=='Остановка без названия'||name=='Остановка без названия')){
@@ -126,6 +175,10 @@ out center;
   }
   static Future<List<BusLine>>? _loading;
   static String? loadNotice;
+  static ({int total,int unnamed}) stopNameCoverage(List<BusLine> lines){
+    final stops=lines.expand((line)=>line.stops).toList();
+    return (total:stops.length,unnamed:stops.where((s)=>s.name==unknownStopName).length);
+  }
   static Map<TransitKind,int> routeCounts(List<BusLine> lines)=> {
     for(final kind in TransitKind.values)kind:lines.where((l)=>l.kind==kind).map((l)=>l.ref.toLowerCase().trim()).toSet().length,
   };
@@ -139,7 +192,7 @@ out center;
   static Future<List<BusLine>> _load({required bool refresh}) async{
     final prefs=await SharedPreferences.getInstance();
     final cached=_tryParse(prefs.getString(_cache));
-    final old=_tryParse(prefs.getString(_previousCache))??_tryParse(prefs.getString(_oldCache));
+    final old=_tryParse(prefs.getString(_namesPreviousCache))??_tryParse(prefs.getString(_previousCache))??_tryParse(prefs.getString(_oldCache));
     updatedAt=DateTime.tryParse(prefs.getString('${_cache}_time')??'');
     loadNotice=null;
     if(!refresh&&cached!=null){
