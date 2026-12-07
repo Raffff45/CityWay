@@ -131,7 +131,7 @@ class _CityOnboardingState extends State<CityOnboarding>{
       const SizedBox(height:12),Text(value?'Тёмная':'Светлая',style:TextStyle(color:preview.onSurface,fontWeight:FontWeight.w700,fontSize:13)),
     ]))));
   }
-  @override Widget build(BuildContext context)=>Theme(data:cityTheme(dark),child:Builder(builder:buildIntro));
+  @override Widget build(BuildContext context)=>widget.returning?buildIntro(context):Theme(data:cityTheme(dark),child:Builder(builder:buildIntro));
   Widget buildIntro(BuildContext context){
     final c=Theme.of(context).colorScheme;
     final reduce=MediaQuery.disableAnimationsOf(context);
