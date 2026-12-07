@@ -4,6 +4,7 @@ import 'package:path_provider/path_provider.dart';
 import 'local_store.dart';
 import 'guide_service.dart';
 import 'gallery_album.dart';
+import 'place_collections.dart';
 
 class PersonalFiles{
   static Future<Directory> _directory(String name)async{
@@ -33,6 +34,9 @@ class PersonalFiles{
     final root=jsonDecode(raw);
     if(root is! Map||root['format']!='cityway-backup-v1'||root['data'] is! Map)throw const FormatException('Неизвестный формат копии');
     final data=Map<String,Object?>.from(root['data'] as Map);
+    // Backward compatible with backups made before personal collections.
+    data.putIfAbsent('place_collections',()=>null);
+    data.putIfAbsent('recent_places',()=> <String>[]);
     if(!LocalStore.backupKeys.every(data.containsKey))throw const FormatException('Неполная копия');
     for(final k in ['name','avatar','mode','guide_config','trip_date','visit_dates']){
       if(data[k]!=null&&data[k] is! String)throw const FormatException('Некорректная настройка');
@@ -61,6 +65,8 @@ class PersonalFiles{
         }
       }
     }
+    PlaceCollection.validate(data['place_collections']);
+    if(data['recent_places'] is! List||(data['recent_places'] as List).any((v)=>v is! String))throw const FormatException('Некорректная история просмотра');
     _validatePhoto(data['avatar']);
     if(data['trip_date']!=null&&GuideConfig.validDate(data['trip_date'])==null)throw const FormatException('Некорректная дата');
     return {for(final key in LocalStore.backupKeys)key:data[key]};

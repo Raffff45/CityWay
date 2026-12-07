@@ -12,7 +12,7 @@ class LocalStore {
   static const keys = ['name','dark','avatar','onboarded','favorites','visited',
     'stops','posts','reviews','savedRoutes','osm','guide_interests'];
   static const collections = ['favorites','visited','stops','posts','reviews',
-    'savedRoutes','osm','guide_interests'];
+    'savedRoutes','osm','guide_interests','recent_places'];
 
   static Future<LocalStore> open(SharedPreferences legacy) async {
     final dir = await getApplicationSupportDirectory();
@@ -95,7 +95,7 @@ class LocalStore {
     }
   }
 
-  static const backupKeys=[...keys,'mode','guide_config','trip_date','visit_dates'];
+  static const backupKeys=[...keys,'mode','guide_config','trip_date','visit_dates','place_collections','recent_places'];
   Map<String,Object?> snapshot()=>{for(final k in backupKeys)k:_read(k)};
   void restoreSnapshot(Map<String,Object?> values){
     // All keys are explicitly whitelisted, including null settings. No SQL

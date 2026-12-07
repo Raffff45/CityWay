@@ -20,3 +20,6 @@ Removed public transit from all active CityWay screens, planning settings and ro
 
 ## 0.9.6
 Adds a stable daily discovery card from real curated catalog entries, random unvisited place shortcut, four mood collections, category-colored icons, editable local interests, monthly five-place goal based on last visit dates, and gallery search reset / oldest-newest order. No new server or external service. Personal gallery and walking/driving routes preserved.
+
+## 0.9.7
+Adds local named place collections (six visual styles), add/remove places from details or picker, edit names/styles, delete collections, progress per collection, copy place list, convert to a route draft after confirmation. Recent place history is capped at 30 and can be cleared separately. Search matches multiple words in any order and normalizes ё/е. New local fields are included in backups; old backups remain compatible. No additional backend.
