@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'guide_service.dart';
 import 'design_assets.dart';
+import 'city_logo.dart';
 
 class CityOnboarding extends StatefulWidget{
   final void Function(String,Set<String>) onFinish;
@@ -89,7 +90,7 @@ class _CityOnboardingState extends State<CityOnboarding>{
     final reduce=MediaQuery.disableAnimationsOf(context);
     return Scaffold(body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:520),child:Column(children:[
       Padding(padding:const EdgeInsets.fromLTRB(24,14,16,6),child:Row(children:[
-        Container(width:34,height:34,decoration:BoxDecoration(color:c.primary,borderRadius:BorderRadius.circular(11)),child:Icon(Icons.explore_outlined,color:c.onPrimary,size:22)),
+        const CityLogo(size:38),
         const SizedBox(width:8),const Text('CityWay',style:TextStyle(fontSize:23,fontWeight:FontWeight.w900,letterSpacing:-.8)),
         const Spacer(),
         TextButton(key:const ValueKey('onboarding-skip'),onPressed:widget.returning?finish:profileStep?null:()=>go(last),child:Text(widget.returning?'В город':'Пропустить')),
