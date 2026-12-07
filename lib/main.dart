@@ -544,8 +544,6 @@ class _CityWayState extends State<CityWay> {
   }
   List<String> stitchKeys(Place p){
     if(stitchPhotos.isEmpty)return const [];
-    final exact=StitchPhotos.landmarks[p.id];
-    if(exact!=null){final key=StitchPhotos.key(exact);return stitchPhotos.contains(key)?[key]:const [];}
     return StitchPhotos.candidates(p.id,p.category,stitchPhotos);
   }
   String imageKey(Place p){
