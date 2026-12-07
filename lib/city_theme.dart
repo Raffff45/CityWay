@@ -23,7 +23,7 @@ ThemeData cityTheme(bool dark) {
     pageTransitionsTheme:const PageTransitionsTheme(builders:{TargetPlatform.android:FadeUpwardsPageTransitionsBuilder(),TargetPlatform.windows:FadeUpwardsPageTransitionsBuilder(),TargetPlatform.linux:FadeUpwardsPageTransitionsBuilder()}),
     dividerColor: line, appBarTheme: AppBarTheme(backgroundColor: ground, foregroundColor: text, elevation: 0),
     materialTapTargetSize: MaterialTapTargetSize.padded,
-    navigationBarTheme: NavigationBarThemeData(height: 72, elevation: 0, backgroundColor: surface, indicatorColor: scheme.primaryContainer, labelTextStyle: WidgetStateProperty.all(const TextStyle(fontSize: 11, fontWeight: FontWeight.w700))),
+    navigationBarTheme: NavigationBarThemeData(height: 70, elevation: 0, backgroundColor: surface, indicatorColor: scheme.primaryContainer, labelTextStyle: WidgetStateProperty.all(const TextStyle(fontSize: 11, fontWeight: FontWeight.w700))),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
     bottomSheetTheme: BottomSheetThemeData(backgroundColor: surface, showDragHandle: true, shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28)))),
     textTheme: CityFonts.bodyTheme(TextTheme(bodyMedium: TextStyle(fontSize: 14, color: text, height: 1.42), bodySmall: TextStyle(fontSize: 12, color: muted, height: 1.35), titleMedium: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: text), headlineSmall: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: text, letterSpacing: -.25))),

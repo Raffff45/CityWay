@@ -11,3 +11,6 @@ Personal gallery supports up to six user photos per entry, individual removal, h
 
 ## 0.9.3
 The map starts with catalog markers hidden. A layer toggle enables larger clusters; the chosen marker, GPS and route remain visible when the catalog layer is off. Search and the place list remain available. Category filters appear when the layer is enabled. Every cold launch displays a skippable animated three-page welcome; first launch adds a local profile/interests page. Existing personal data is not reset. Reduced-motion preference is respected in introductory animations. No server registration or transport changes.
+
+## 0.9.4
+Fixes the invalid transition builder which prevented the 0.9.3 build. Home guide hero has a labelled bundled illustration and improved hierarchy. Search has a clear button; favorites shortcut opens profile favorites. Catalog and map selection cards use category icons instead of repeated synthetic thumbnails. The guide has fixed bottom route/start/save controls and confirms clearing the draft. Gallery cards show album size. Personal map opens the actual visited locations, and full history is lazy-loaded. Existing storage and routing are unchanged.
