@@ -49,24 +49,59 @@ class CityWallet {
     return amount;
   }
 
+  // Local calendar days, normalized to UTC midnight for DST-safe day arithmetic.
+  static DateTime day(DateTime date)=>DateTime.utc(date.year,date.month,date.day);
+  static String dayKey(DateTime date)=>day(date).toIso8601String().split('T').first;
+  bool checkedIn(DateTime date)=>claimed.contains('daily:check-in:${dayKey(date)}');
+  int streak(DateTime date){
+    var cursor=day(date);
+    if(!checkedIn(cursor))cursor=cursor.subtract(const Duration(days:1));
+    var count=0;
+    while(checkedIn(cursor)){
+      count++;
+      cursor=cursor.subtract(const Duration(days:1));
+    }
+    return count;
+  }
+  int checkIn(DateTime date){
+    final reward=grant('daily:check-in:${dayKey(date)}',15,'Ежедневный бонус');
+    if(reward==0)return 0;
+    final count=streak(date);
+    return reward+(count>0&&count%7==0
+      ?grant('daily:streak:${dayKey(date)}',75,'Серия из $count дней'):0);
+  }
+  bool missionDone(CityMission mission,DateTime date)=>
+      claimed.contains('daily:done:${dayKey(date)}:${mission.id}');
+  bool missionClaimed(CityMission mission,DateTime date)=>
+      claimed.contains('daily:reward:${dayKey(date)}:${mission.id}');
+  int claimMission(CityMission mission,DateTime date){
+    if(!cityMissions.contains(mission)||!missionDone(mission,date))return 0;
+    return grant('daily:reward:${dayKey(date)}:${mission.id}',mission.coins,mission.name);
+  }
+  void _markMission(String id,DateTime? date,int earned){
+    if(date!=null&&earned>0)claimed.add('daily:done:${dayKey(date)}:$id');
+  }
+
   int collect({required bool onboarded, required Iterable<String> visits,
     required Iterable<Map<String,dynamic>> reviews, required bool savedRoute,
-    required Iterable<String> photoPlaces, required Iterable<String> achievements}) {
+    required Iterable<String> photoPlaces, required Iterable<String> achievements, DateTime? activityDate}) {
     var total = 0;
     if (onboarded) total += grant('welcome',100,'Приветственный бонус');
     for (final id in visits) {
-      total += grant('visit:$id',40,'Новое посещённое место');
+      final earned=grant('visit:$id',40,'Новое посещённое место');
+      total+=earned;_markMission('visit',activityDate,earned);
     }
     for (final r in reviews) {
       final id = r['place'];
       if (id is! String || id.isEmpty) continue;
-      total += grant('review:$id',25,'Отзыв о месте');
+      final earned=grant('review:$id',25,'Отзыв о месте');
+      total+=earned;_markMission('review',activityDate,earned);
       if (r['photo'] is String && (r['photo'] as String).isNotEmpty) {
         total += grant('review-photo:$id',20,'Фото к отзыву');
       }
     }
     for (final id in photoPlaces) {
-      if (id.isNotEmpty) total += grant('diary:$id',25,'Фотодневник места');
+      if(id.isNotEmpty){final earned=grant('diary:$id',25,'Фотодневник места');total+=earned;_markMission('diary',activityDate,earned);}
     }
     if (savedRoute) total += grant('first-route',60,'Первый сохранённый маршрут');
     for (final id in achievements) {
@@ -117,8 +152,25 @@ const cityRewards = [
   CityReward('emerald','theme','Изумруд','Зелёные акценты интерфейса',180,0xff168363),
   CityReward('ocean','theme','Океан','Глубокий синий акцент',220,0xff246ab9),
   CityReward('sunset','theme','Закат','Тёплый коралловый акцент',260,0xffb64b43),
+  CityReward('lavender','theme','Лаванда','Нежная сиреневая палитра',320,0xff8a568e),
+  CityReward('graphite','theme','Графит','Строгое монохромное оформление',380,0xff48535e),
   CityReward('gold-frame','frame','Золотая рамка','Золотое кольцо вокруг аватара',150,0xffd49b28),
   CityReward('aurora-frame','frame','Северное сияние','Градиентная рамка профиля',280,0xff6855db),
+  CityReward('ice-frame','frame','Ледяной кристалл','Голубое переливающееся кольцо',230,0xff2c8db9),
+  CityReward('rose-frame','frame','Розовое золото','Тёплая розовая рамка',250,0xffb96d83),
   CityReward('explorer','badge','Исследователь','Значок в личном профиле',120,0xff6455d5),
   CityReward('legend','badge','Легенда города','Эксклюзивный значок профиля',500,0xffb98627),
+  CityReward('photographer','badge','Фотограф','Значок любителя фотодневников',180,0xff267c83),
+  CityReward('wanderer','badge','Странник','Значок любителя новых маршрутов',220,0xff8562bb),
+];
+
+class CityMission {
+  const CityMission(this.id,this.name,this.description,this.coins);
+  final String id,name,description;
+  final int coins;
+}
+const cityMissions=[
+  CityMission('visit','Новое открытие','Отметь новое место как посещённое',20),
+  CityMission('review','Голос города','Оставь первый отзыв о новом для отзывов месте',15),
+  CityMission('diary','Кадр дня','Добавь фото в дневник места, за которое ещё не было награды',20),
 ];
