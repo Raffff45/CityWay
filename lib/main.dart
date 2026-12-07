@@ -294,14 +294,14 @@ class _CityWayState extends State<CityWay> {
   Widget title(String s,{double size=24})=>Text(s,style:CityFonts.headline(fontSize:size,fontWeight:FontWeight.w700,letterSpacing:-.2,height:1.17));
   Widget muted(BuildContext c,String s,{int? maxLines})=>Text(s,maxLines:maxLines,overflow:maxLines==null?null:TextOverflow.ellipsis,style:Theme.of(c).textTheme.bodySmall);
   Widget panel(BuildContext c,Widget child,{EdgeInsets padding=const EdgeInsets.all(12),double radius=24,Color? color})=>Container(
-    padding:padding, decoration:BoxDecoration(color:color??colors(c).surface,borderRadius:BorderRadius.circular(radius),border:Border.all(color:colors(c).outlineVariant),boxShadow:const [BoxShadow(color:Color(0x07000000),blurRadius:2,offset:Offset(0,1))]), child:child);
+    padding:padding, decoration:BoxDecoration(color:color??colors(c).surface,borderRadius:BorderRadius.circular(radius),border:Border.all(color:colors(c).outlineVariant),boxShadow:dark?const []:const [BoxShadow(color:Color(0x0b292344),blurRadius:14,offset:Offset(0,5))]), child:child);
   Widget roundButton(BuildContext c,IconData icon,VoidCallback? action,{String? tooltip,double size=44})=>Material(
-    color:colors(c).surface,shape:CircleBorder(side:BorderSide(color:colors(c).outlineVariant)),child:InkWell(customBorder:const CircleBorder(),onTap:action,child:Tooltip(message:tooltip??'',child:SizedBox(width:size,height:size,child:Icon(icon,color:colors(c).primary,size:21)))));
+    color:colors(c).surface,shape:CircleBorder(side:BorderSide(color:colors(c).outlineVariant)),child:InkWell(customBorder:const CircleBorder(),onTap:action,child:Tooltip(message:tooltip??'',child:SizedBox(width:size,height:size,child:CityMotionIcon(icon:icon,color:colors(c).primary,size:21)))));
   Widget pill(BuildContext c,String label,{Color? color,Color? foreground,IconData? icon})=>Container(padding:const EdgeInsets.symmetric(horizontal:8,vertical:4),decoration:BoxDecoration(color:color??colors(c).primaryContainer,borderRadius:BorderRadius.circular(30)),child:Row(mainAxisSize:MainAxisSize.min,children:[if(icon!=null)...[Icon(icon,size:13,color:foreground??colors(c).onPrimaryContainer),const SizedBox(width:4)],Text(label,style:CityFonts.mono(fontSize:11,fontWeight:FontWeight.w600,color:foreground??colors(c).onPrimaryContainer))]));
   Widget demoAvatar(String key,{double size=36})=>ClipOval(child:Image.asset(localPhoto(key),width:size,height:size,fit:BoxFit.cover,cacheWidth:192,errorBuilder:(_,__,___)=>CircleAvatar(radius:size/2,child:Icon(Icons.person,size:size/2))));
   Widget avatar(BuildContext c,{double size=36})=>photo==null?demoAvatar('avatar',size:size):ClipOval(child:Image.memory(base64Decode(photo!),width:size,height:size,fit:BoxFit.cover,errorBuilder:(_,__,___)=>demoAvatar('avatar',size:size)));
   Widget brand(BuildContext c)=>Row(children:[
-    panel(c,Row(mainAxisSize:MainAxisSize.min,children:[Container(width:10,height:10,decoration:BoxDecoration(color:colors(c).primary,shape:BoxShape.circle)),const SizedBox(width:8),Text('CityWay',style:CityFonts.headline(fontSize:16,fontWeight:FontWeight.w700,height:1.375)),const SizedBox(width:6),muted(c,'·'),const SizedBox(width:6),Text('Алматы',style:TextStyle(fontSize:12,fontWeight:FontWeight.w700,color:colors(c).primary))]),padding:const EdgeInsets.symmetric(horizontal:12,vertical:4)),
+    panel(c,Row(mainAxisSize:MainAxisSize.min,children:[Container(width:25,height:25,decoration:BoxDecoration(color:colors(c).primary,borderRadius:BorderRadius.circular(8)),child:Icon(Icons.explore_rounded,size:17,color:colors(c).onPrimary)),const SizedBox(width:8),Text('CityWay',style:CityFonts.headline(fontSize:16,fontWeight:FontWeight.w700,height:1.375)),const SizedBox(width:6),muted(c,'·'),const SizedBox(width:6),Text('Алматы',style:TextStyle(fontSize:12,fontWeight:FontWeight.w700,color:colors(c).primary))]),padding:const EdgeInsets.symmetric(horizontal:12,vertical:4)),
     const Spacer(),roundButton(c,dark?Icons.light_mode_outlined:Icons.dark_mode_outlined,()=>change(()=>dark=!dark),tooltip:'Переключить тему',size:36),const SizedBox(width:8),GestureDetector(onTap:()=>setState(()=>tab=4),child:avatar(c)),
   ]);
   Widget heading(BuildContext c,String label,{String? trailing,VoidCallback? onTap})=>Row(crossAxisAlignment:CrossAxisAlignment.center,children:[Expanded(child:title(label)),if(trailing!=null)TextButton(onPressed:onTap,child:Text(trailing,style:TextStyle(fontSize:12,fontWeight:FontWeight.w700,color:colors(c).primary)))]);
@@ -310,13 +310,14 @@ class _CityWayState extends State<CityWay> {
     return Scaffold(
       body:SafeArea(child:Center(child:ConstrainedBox(
         constraints:const BoxConstraints(maxWidth:560),
-        child:IndexedStack(index:tab,children:[discover(c),mapPage(c),feed(c),routes(c),profile(c)]),
+        child:CityTabMotion(index:tab,children:[discover(c),mapPage(c),feed(c),routes(c),profile(c)]),
       ))),
       bottomNavigationBar:Material(
-        color:colors(c).surface,
+        elevation:8,shadowColor:const Color(0x25192033),color:colors(c).surface,
         child:Center(heightFactor:1,child:ConstrainedBox(
           constraints:const BoxConstraints(maxWidth:560),
           child:NavigationBar(
+            animationDuration:MediaQuery.disableAnimationsOf(c)?Duration.zero:const Duration(milliseconds:320),
             selectedIndex:order.indexOf(tab),
             onDestinationSelected:(i)=>setState(()=>tab=order[i]),
             destinations:const [
@@ -445,9 +446,9 @@ class _CityWayState extends State<CityWay> {
     clipBehavior:Clip.antiAlias,decoration:BoxDecoration(color:const Color(0xff262443),borderRadius:BorderRadius.circular(26)),
     child:Stack(children:[
       Positioned.fill(child:Image.asset(localPhoto('kok'),fit:BoxFit.cover,errorBuilder:(_,__,___)=>const ColoredBox(color:Color(0xff4033b5)))),
-      const Positioned.fill(child:DecoratedBox(decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.centerLeft,end:Alignment.centerRight,colors:[Color(0xf51b1738),Color(0xcb242044),Color(0x66333355)],stops:[0,.55,1])))),
+      const Positioned.fill(child:DecoratedBox(decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.centerLeft,end:Alignment.centerRight,colors:[Color(0xf51b1738),Color(0xd53c2877),Color(0x44333355)],stops:[0,.53,1])))),
       Padding(padding:const EdgeInsets.all(20),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        const Text('ТВОЙ ПЕРСОНАЛЬНЫЙ ГИД',style:TextStyle(color:Color(0xffe5dfff),fontSize:10,fontWeight:FontWeight.w800,letterSpacing:1.1)),
+        Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:6),decoration:BoxDecoration(color:const Color(0x337e6bf5),borderRadius:BorderRadius.circular(99),border:Border.all(color:const Color(0x557e6bf5))),child:const Row(mainAxisSize:MainAxisSize.min,children:[Icon(Icons.auto_awesome_rounded,color:Color(0xffe5dfff),size:13),SizedBox(width:6),Flexible(child:Text('ТВОЙ ПЕРСОНАЛЬНЫЙ ГИД',style:TextStyle(color:Color(0xffe5dfff),fontSize:10,fontWeight:FontWeight.w800,letterSpacing:.8)))])),
         gap(10),const Text('Открой Алматы\nпо-своему',style:TextStyle(color:Colors.white,fontSize:30,fontWeight:FontWeight.w900,height:1.12,letterSpacing:-.6)),
         gap(10),const Text('Интересы, время и бюджет.\nОдна прогулка — новые впечатления.',style:TextStyle(color:Color(0xfff2efff),fontSize:13,height:1.4)),
         gap(16),FilledButton.icon(onPressed:()=>openGuide(c),style:FilledButton.styleFrom(backgroundColor:Colors.white,foregroundColor:const Color(0xff4033b5)),icon:const Icon(Icons.auto_awesome),label:const Text('Составить план')),
@@ -461,7 +462,7 @@ class _CityWayState extends State<CityWay> {
     child:InkWell(onTap:action,borderRadius:BorderRadius.circular(18),child:Padding(
       padding:const EdgeInsets.symmetric(horizontal:5,vertical:13),
       child:Column(mainAxisSize:MainAxisSize.min,children:[
-        CircleAvatar(radius:19,backgroundColor:colors(c).primaryContainer,foregroundColor:colors(c).onPrimaryContainer,child:Icon(icon,size:21)),
+        Container(width:42,height:42,decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[colors(c).primaryContainer,Color.lerp(colors(c).primaryContainer,colors(c).primary,.16)!]),borderRadius:BorderRadius.circular(14)),child:Icon(icon,size:22,color:colors(c).onPrimaryContainer)),
         gap(7),Text(label,textAlign:TextAlign.center,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w700,fontSize:12)),
       ]),
     )),
@@ -696,7 +697,7 @@ class _CityWayState extends State<CityWay> {
             TextButton.icon(onPressed:loadingPlaces?null:()=>loadOsm(c),icon:const Icon(Icons.sync),label:Text(loadingPlaces?'Обновляем…':'Обновить каталог OSM')),
             muted(c,'© OpenStreetMap contributors · оценки личные'),
           ]);}
-          return Padding(padding:const EdgeInsets.only(bottom:12),child:placeCard(c,list[i-1]));
+          return Padding(padding:const EdgeInsets.only(bottom:12),child:KeyedSubtree(key:ValueKey(list[i-1].id),child:placeCard(c,list[i-1])));
         },
       )),
     ]);
@@ -712,7 +713,7 @@ class _CityWayState extends State<CityWay> {
         if(gps!=null)...[gap(4),Text(distanceText(p),style:TextStyle(color:colors(c).primary,fontSize:12,fontWeight:FontWeight.w700))],
         if(visited.contains(p.id))... [gap(4),Text('✓ Посещено',style:TextStyle(color:colors(c).primary,fontSize:12))],
       ])),
-      IconButton(tooltip:'Избранное',onPressed:()=>toggleFavorite(p),icon:Icon(favorites.contains(p.id)?Icons.bookmark:Icons.bookmark_border,color:colors(c).primary)),
+      IconButton(tooltip:'Избранное',onPressed:()=>toggleFavorite(p),icon:CityMotionIcon(icon:favorites.contains(p.id)?Icons.bookmark:Icons.bookmark_border,color:colors(c).primary)),
     ])),
     gap(8),Row(children:[
       Expanded(child:FilledButton.tonalIcon(onPressed:()=>focusPlace(p),icon:const Icon(Icons.map_outlined,size:18),label:const Text('На карте'))),
@@ -995,7 +996,7 @@ class _CityWayState extends State<CityWay> {
     final titles=['Новичок','Любопытный','Горожанин','Исследователь','Знаток','Путешественник','Следопыт','Эксперт','Амбассадор','Легенда города'];
     return panel(c,Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Row(children:[CircleAvatar(radius:24,backgroundColor:colors(c).primaryContainer,foregroundColor:colors(c).onPrimaryContainer,child:const Icon(Icons.emoji_events_outlined,size:27)),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[muted(c,'Уровень $level из 10'),title(titles[level-1],size:22)])),Text('$count / $next',style:TextStyle(color:colors(c).primary,fontWeight:FontWeight.w800))]),
-      gap(12),ClipRRect(borderRadius:BorderRadius.circular(20),child:LinearProgressIndicator(value:fraction,minHeight:9)),gap(8),muted(c,level==10?'Максимальный уровень':'До следующего уровня: ${next-count} мест'),
+      gap(12),ClipRRect(borderRadius:BorderRadius.circular(20),child:TweenAnimationBuilder<double>(tween:Tween<double>(begin:0,end:fraction),duration:MediaQuery.disableAnimationsOf(c)?Duration.zero:const Duration(milliseconds:650),curve:Curves.easeOutCubic,builder:(_,value,__)=>LinearProgressIndicator(value:value,minHeight:9))),gap(8),muted(c,level==10?'Максимальный уровень':'До следующего уровня: ${next-count} мест'),
       gap(14),Wrap(spacing:8,runSpacing:8,children:[
         achievement(c,Icons.flag_outlined,'Первое место',count>=1),
         achievement(c,Icons.park_outlined,'10 мест',count>=10),
