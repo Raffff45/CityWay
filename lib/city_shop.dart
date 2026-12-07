@@ -57,8 +57,8 @@ class _CityShopState extends State<CityShop>{
         child:ListView(padding:const EdgeInsets.all(16),children:[
           Container(padding:const EdgeInsets.all(22),
             decoration:BoxDecoration(borderRadius:BorderRadius.circular(28),
-              gradient:const LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,
-                colors:[Color(0xff342069),Color(0xff7950c8)])),
+              gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,
+                colors:[Color.lerp(c.primary,Colors.black,.55)!,Color.lerp(c.primary,Colors.black,.20)!])),
             child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
               const Text('ТВОЙ БАЛАНС',style:TextStyle(color:Colors.white70,fontSize:11,letterSpacing:1.4,fontWeight:FontWeight.w700)),
               const SizedBox(height:10),
@@ -74,6 +74,8 @@ class _CityShopState extends State<CityShop>{
             for(final t in const [('theme','Темы'),('frame','Рамки'),('badge','Значки')])
               ChoiceChip(label:Text(t.$2),selected:filter==t.$1,onSelected:(_)=>setState(()=>filter=t.$1)),
           ]),
+          const SizedBox(height:12),
+          Text('Примерь любой предмет бесплатно прямо в приложении.',style:TextStyle(color:c.onSurfaceVariant,fontSize:13)),
           const SizedBox(height:12),
           for(final item in items)Padding(padding:const EdgeInsets.only(bottom:10),child:rewardCard(c,item)),
           const SizedBox(height:12),
@@ -112,11 +114,11 @@ class _CityShopState extends State<CityShop>{
           const SizedBox(height:3),Text(item.description,style:TextStyle(fontSize:12,color:c.onSurfaceVariant)),
           if(active)Text('Активно',style:TextStyle(color:c.primary,fontSize:11,fontWeight:FontWeight.w800)),
           const SizedBox(height:6),
-          Align(alignment:Alignment.centerLeft,child:FilledButton.tonal(
+          Wrap(spacing:6,runSpacing:4,children:[OutlinedButton.icon(onPressed:()=>Navigator.pop(context,item),icon:const Icon(Icons.visibility_outlined,size:17),label:const Text('Примерить')),FilledButton.tonal(
             onPressed:owned||wallet.balance>=item.price?()=>act(item):null,
             child:owned?Text(active?'Снять':'Применить'):Row(mainAxisSize:MainAxisSize.min,children:[
               const CityCoin(size:18),const SizedBox(width:6),Text('${item.price}'),
-            ]))),
+            ])),]),
         ])),
       ]));
   }
