@@ -40,7 +40,8 @@ class Place {
   String get name => data['name'] as String;
   String get category => data['category'] as String;
   String get description => (data['description'] ?? '') as String;
-  LatLng get point => LatLng((data['lat'] as num).toDouble(), (data['lon'] as num).toDouble());
+  late final LatLng point=LatLng((data['lat'] as num).toDouble(),(data['lon'] as num).toDouble());
+  late final String searchText='$name $address $description ${data['cuisine']??''}'.toLowerCase();
   String get address => (data['address'] ?? '') as String;
   String get hours => (data['hours'] ?? '') as String;
 }
@@ -53,6 +54,10 @@ class _CityWayState extends State<CityWay> {
   int tab=0; int profileSection=0; int feedSection=0; String galleryQuery=''; bool galleryPhotosOnly=false; bool highRating=false; bool dark=false; late bool onboarded; late String name;
   late List<Place> places; late Set<String> favorites, visited; late List<String> stops;
   late Map<String,Place> placeIndex;
+  int dataRevision=0;
+  Object? filterKey;
+  List<Place> filteredCache=[];
+  int catalogProgress=0;
   final bundledIds=initialCatalog.map((p)=>p['id']).toSet();
   Map<String,String> visitDates={};
   String? tripDate;
@@ -68,7 +73,7 @@ class _CityWayState extends State<CityWay> {
   LocalStore get prefs=>widget.prefs;
   List<Map<String,dynamic>> readMaps(String key){try{return (jsonDecode(prefs.getString(key)??'[]') as List).map((x)=>Map<String,dynamic>.from(x as Map)).toList();}catch(_){return [];}}
   @override void initState(){super.initState();readLocal();CityFonts.load().then((ready){if(ready&&mounted)setState((){});});}
-  void readLocal(){onboarded=prefs.getBool('onboarded')??false;name=prefs.getString('name')??'Путешественник';dark=prefs.getBool('dark')??false;photo=prefs.getString('avatar');mode=RouteMode.values.firstWhere((m)=>m.name==prefs.getString('mode'),orElse:()=>RouteMode.walking);places=<String,Place>{for(final p in readMaps('osm').map(Place.new)) p.id:p,for(final p in initialCatalog.map(Place.new)) p.id:p}.values.toList();placeIndex={for(final p in places)p.id:p};tripDate=GuideConfig.validDate(prefs.getString('trip_date'));try{visitDates=Map<String,String>.from(jsonDecode(prefs.getString('visit_dates')??'{}') as Map);}catch(_){visitDates={};}favorites=(prefs.getStringList('favorites')??[]).toSet();visited=(prefs.getStringList('visited')??[]).toSet();stops=prefs.getStringList('stops')??[];posts=readMaps('posts');reviews=readMaps('reviews');savedRoutes=readMaps('savedRoutes');}
+  void readLocal(){dataRevision++;onboarded=prefs.getBool('onboarded')??false;name=prefs.getString('name')??'Путешественник';dark=prefs.getBool('dark')??false;photo=prefs.getString('avatar');mode=RouteMode.values.firstWhere((m)=>m.name==prefs.getString('mode'),orElse:()=>RouteMode.walking);places=<String,Place>{for(final p in readMaps('osm').map(Place.new)) p.id:p,for(final p in initialCatalog.map(Place.new)) p.id:p}.values.toList();placeIndex={for(final p in places)p.id:p};tripDate=GuideConfig.validDate(prefs.getString('trip_date'));try{visitDates=Map<String,String>.from(jsonDecode(prefs.getString('visit_dates')??'{}') as Map);}catch(_){visitDates={};}favorites=(prefs.getStringList('favorites')??[]).toSet();visited=(prefs.getStringList('visited')??[]).toSet();stops=prefs.getStringList('stops')??[];posts=readMaps('posts');reviews=readMaps('reviews');savedRoutes=readMaps('savedRoutes');}
   @override void dispose(){search.dispose();mapSearch.dispose();mapController.dispose();super.dispose();}
   void persist(){
     try {
@@ -83,7 +88,7 @@ class _CityWayState extends State<CityWay> {
       });
     }
   }
-  void change(VoidCallback fn){if(!mounted)return;setState(fn);persist();}
+  void change(VoidCallback fn){if(!mounted)return;setState((){fn();dataRevision++;});persist();}
   void invalidate(){road=null;routeRevision++;}
   Place? find(String id)=>placeIndex[id];
   void toggleVisited(Place p)=>change((){if(visited.remove(p.id)){visitDates.remove(p.id);}else{visited.add(p.id);visitDates[p.id]=DateTime.now().toIso8601String();}});
@@ -91,14 +96,28 @@ class _CityWayState extends State<CityWay> {
   List<Place> get routeStops=>stops.map(find).whereType<Place>().toList();
   double distance(Place p)=>gps==null?0:Geolocator.distanceBetween(gps!.latitude,gps!.longitude,p.point.latitude,p.point.longitude)/1000;
   double? rating(Place p){final r=reviews.where((x)=>x['place']==p.id).toList();return r.isEmpty?null:r.fold<double>(0,(s,x)=>s+(x['rating'] as num).toDouble())/r.length;}
-  List<Place> get filtered {final q=query.trim().toLowerCase();final list=places.where((p)=>(category=='Все'||p.category==category)&&(!highRating||(rating(p)??0)>=4.7)&&(!onlyFavorites||favorites.contains(p.id))&&(!onlyUnvisited||!visited.contains(p.id))&&(nearbyKm==null||(gps!=null&&distance(p)<=nearbyKm!))&&('${displayName(p)} ${p.name} ${p.address} ${p.description} ${p.data['cuisine']??''}').toLowerCase().contains(q)).toList();list.sort((a,b)=>switch(sort){'Расстояние' when gps!=null=>distance(a).compareTo(distance(b)),'Оценка'=> (rating(b)??0).compareTo(rating(a)??0),_=>a.name.compareTo(b.name)});return list;}
+  List<Place> get filtered{
+    final q=query.trim().toLowerCase();
+    final key=(dataRevision,q,category,sort,highRating,onlyFavorites,onlyUnvisited,nearbyKm,gps?.latitude,gps?.longitude);
+    if(filterKey==key)return filteredCache;
+    final distances=<String,double>{};
+    double cachedDistance(Place p)=>distances.putIfAbsent(p.id,()=>distance(p));
+    final ratings=<String,double>{};
+    final ratingCounts=<String,int>{};
+    for(final r in reviews){if(r['place'] is String&&r['rating'] is num){final id=r['place'] as String;ratings[id]=(ratings[id]??0)+(r['rating'] as num).toDouble();ratingCounts[id]=(ratingCounts[id]??0)+1;}}
+    double score(Place p)=>(ratings[p.id]??0)/(ratingCounts[p.id]??1);
+    final list=places.where((p)=>(category=='Все'||p.category==category)&&(!highRating||score(p)>=4.7)&&(!onlyFavorites||favorites.contains(p.id))&&(!onlyUnvisited||!visited.contains(p.id))&&(nearbyKm==null||(gps!=null&&cachedDistance(p)<=nearbyKm!))&&(q.isEmpty||p.searchText.contains(q)||displayName(p).toLowerCase().contains(q))).toList();
+    list.sort((a,b){final v=switch(sort){'Расстояние' when gps!=null=>cachedDistance(a).compareTo(cachedDistance(b)),'Оценка'=>score(b).compareTo(score(a)),_=>a.name.compareTo(b.name)};return v==0?a.id.compareTo(b.id):v;});
+    filterKey=key;filteredCache=List.unmodifiable(list);return filteredCache;
+  }
   void notify(BuildContext c,String s){if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(s)));}
   Future<void> locate(BuildContext c) async {if(locating)return;setState(()=>locating=true);try{if(!await Geolocator.isLocationServiceEnabled())throw Exception('Включите геолокацию');var p=await Geolocator.checkPermission();if(p==LocationPermission.denied)p=await Geolocator.requestPermission();if(p==LocationPermission.denied||p==LocationPermission.deniedForever)throw Exception('Нет разрешения на геолокацию');final pos=await Geolocator.getCurrentPosition(locationSettings:const LocationSettings(accuracy:LocationAccuracy.high,timeLimit:Duration(seconds:15)));if(!mounted)return;setState((){gps=LatLng(pos.latitude,pos.longitude);invalidate();});if(tab==1){try{mapController.move(gps!,14);}catch(_){}}}catch(e){if(c.mounted)notify(c,'Геолокация недоступна: $e');}finally{if(mounted)setState(()=>locating=false);}}
   Future<void> loadOsm(BuildContext c) async {
     if(loadingPlaces)return;
-    setState(()=>loadingPlaces=true);
+    if(places.length>=CatalogService.limit){notify(c,'Каталог уже содержит до 10 000 мест.');return;}
+    setState((){loadingPlaces=true;catalogProgress=0;});
     try{
-      final result=await CatalogService.download();
+      final result=await CatalogService.download(onProgress:(done,total){if(mounted)setState(()=>catalogProgress=done);});
       if(!mounted)return;
       final incoming=result.places.where((p)=>!placeIndex.containsKey(p['id'])).take(max(0,CatalogService.limit-places.length)).map(Place.new).toList();
       change((){places.addAll(incoming);placeIndex.addAll({for(final p in incoming)p.id:p});});
@@ -475,7 +494,7 @@ class _CityWayState extends State<CityWay> {
                 Expanded(child:quickAction(c,Icons.bookmark_border,'Избранное',(){resetFilters();setState(()=>onlyFavorites=true);})),
               ]),gap(20),personalRecommendations(c),
             ],
-            if(showHero)...[panel(c,ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.storage_outlined),title:Text('Каталог · ${places.length} мест'),subtitle:const Text('До 10 000 объектов · OpenStreetMap'),trailing:loadingPlaces?const SizedBox(width:22,height:22,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.sync),onTap:loadingPlaces?null:()=>loadOsm(c))),gap(12)],heading(c,'Категории'),gap(6),categoryChips(c),gap(6),
+            if(showHero)...[panel(c,ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.storage_outlined),title:Text('Каталог · ${places.length} мест'),subtitle:Text(loadingPlaces?'Проверено секторов: $catalogProgress/${CatalogService.tileCount}':'До 10 000 объектов · OpenStreetMap'),trailing:loadingPlaces?const SizedBox(width:22,height:22,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.sync),onTap:loadingPlaces?null:()=>loadOsm(c))),gap(12)],heading(c,'Категории'),gap(6),categoryChips(c),gap(6),
             horizontalChips([
               CityChip(label:'Личный рейтинг 4.7+',icon:Icons.star_outline,selected:highRating,secondary:true,onTap:()=>setState(()=>highRating=!highRating)),
               CityChip(label:'Избранное',icon:Icons.bookmark_border,selected:onlyFavorites,secondary:true,onTap:()=>setState(()=>onlyFavorites=!onlyFavorites)),
@@ -696,8 +715,8 @@ class _CityWayState extends State<CityWay> {
   }
   Widget feed(BuildContext c){
     final entries=galleryEntries;
-    return Column(children:[
-      Padding(padding:const EdgeInsets.fromLTRB(16,12,16,8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    return CustomScrollView(key:const PageStorageKey('personal-gallery'),slivers:[
+      SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.fromLTRB(16,12,16,8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         brand(c),gap(16),Row(children:[Expanded(child:title('Моя галерея')),FilledButton.icon(onPressed:()=>postDialog(c),icon:const Icon(Icons.add),label:const Text('Добавить'))]),
         gap(6),muted(c,'Места, фотографии и воспоминания · только на вашем устройстве'),
         gap(12),Row(children:[
@@ -709,11 +728,11 @@ class _CityWayState extends State<CityWay> {
         ]),gap(12),
         TextField(onChanged:(v)=>setState(()=>galleryQuery=v),decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Место, заметка или дата')),
         gap(8),Row(children:[Expanded(child:FilterChip(label:const Text('Только фото'),selected:galleryPhotosOnly,onSelected:(v)=>setState(()=>galleryPhotosOnly=v))),IconButton(tooltip:'Сетка',onPressed:()=>setState(()=>feedSection=0),icon:Icon(Icons.grid_view,color:feedSection==0?colors(c).primary:null)),IconButton(tooltip:'Список',onPressed:()=>setState(()=>feedSection=1),icon:Icon(Icons.view_agenda_outlined,color:feedSection==1?colors(c).primary:null))]),
-      ])),
-      Expanded(child:entries.isEmpty?Center(child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[
+      ]))),
+      if(entries.isEmpty)SliverFillRemaining(hasScrollBody:false,child:Center(child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[
         Icon(Icons.photo_library_outlined,size:64,color:colors(c).primary),gap(),title(posts.isEmpty?'Ваши воспоминания здесь':'Ничего не найдено',size:22),gap(8),muted(c,posts.isEmpty?'Добавьте место, фотографию или заметку после прогулки.':'Попробуйте другой запрос или уберите фильтр.'),gap(),
         if(posts.isEmpty)FilledButton.tonalIcon(onPressed:()=>postDialog(c),icon:const Icon(Icons.add_a_photo_outlined),label:const Text('Первая запись')),
-      ]))):feedSection==0?GridView.builder(padding:const EdgeInsets.all(16),gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:2,mainAxisSpacing:10,crossAxisSpacing:10,childAspectRatio:.84),itemCount:entries.length,itemBuilder:(ctx,i){
+      ])))) else if(feedSection==0)SliverPadding(padding:const EdgeInsets.all(16),sliver:SliverGrid.builder(gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:2,mainAxisSpacing:10,crossAxisSpacing:10,childAspectRatio:.84),itemCount:entries.length,itemBuilder:(ctx,i){
         final p=entries[i];final place=find(p['place'].toString());
         return Card(clipBehavior:Clip.antiAlias,margin:EdgeInsets.zero,child:InkWell(onTap:()=>galleryDetail(c,p),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           Expanded(child:galleryImage(c,p)),
@@ -722,7 +741,7 @@ class _CityWayState extends State<CityWay> {
             muted(c,p['date']?.toString().split('T').first??'',maxLines:1),Text(p['body'].toString(),maxLines:1,overflow:TextOverflow.ellipsis),
           ])),
         ])));
-      }):ListView.builder(padding:const EdgeInsets.all(16),itemCount:entries.length,itemBuilder:(ctx,i){
+      })) else SliverPadding(padding:const EdgeInsets.all(16),sliver:SliverList.builder(itemCount:entries.length,itemBuilder:(ctx,i){
         final p=entries[i];final place=find(p['place'].toString());
         return Card(child:ListTile(leading:ClipRRect(borderRadius:BorderRadius.circular(8),child:SizedBox(width:56,height:56,child:galleryImage(c,p,height:56))),title:Text(place==null?'Алматы':displayName(place)),subtitle:Text('${p['date']?.toString().split('T').first??''}\n${p['body']}',maxLines:3,overflow:TextOverflow.ellipsis),onTap:()=>galleryDetail(c,p),trailing:const Icon(Icons.chevron_right)));
       })),

@@ -7,7 +7,7 @@ class CatalogResult{
   const CatalogResult(this.places,this.completed);
 }
 class CatalogService{
-  static const _endpoint='https://overpass-api.de/api/interpreter';
+  static const _endpoints=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter'];
   static const limit=10000;
   // Central Almaty first, then outer districts and adjacent urban areas.
   static const _tiles=[
@@ -57,20 +57,25 @@ out center;'''.replaceAll('@BBOX@',bbox);
     }
     return result.values.toList();
   }
-  static Future<CatalogResult> download()async{
+  static Future<CatalogResult> download({void Function(int,int)? onProgress})async{
     final client=http.Client();
     final items=<String,Map<String,dynamic>>{};
     var completed=0;
     try{
+      var processed=0;
       for(final tile in _tiles){
-        try{
-          final r=await client.post(Uri.parse(_endpoint),headers:{'User-Agent':'CityWay educational city guide','Accept':'application/json'},body:{'data':query(tile)}).timeout(const Duration(seconds:50));
-          if(r.statusCode!=200)throw Exception('HTTP ${r.statusCode}');
-          final places=parse(utf8.decode(r.bodyBytes));
-          for(final p in places){items[p['id'] as String]=p;}
-          completed++;
-        }catch(_){/* Retain successful tiles and the previous local catalog. */}
-        if(tile!=_tiles.last)await Future<void>.delayed(const Duration(seconds:1));
+        for(final endpoint in _endpoints){
+          try{
+            final r=await client.post(Uri.parse(endpoint),headers:{'User-Agent':'CityWay educational city guide','Accept':'application/json'},body:{'data':query(tile)}).timeout(const Duration(seconds:50));
+            if(r.statusCode!=200)throw Exception('HTTP ${r.statusCode}');
+            final places=parse(utf8.decode(r.bodyBytes));
+            for(final p in places){items[p['id'] as String]=p;}
+            completed++;break;
+          }catch(_){if(endpoint!=_endpoints.last)await Future<void>.delayed(const Duration(seconds:3));}
+        }
+        processed++;onProgress?.call(processed,_tiles.length);
+        if(items.length>=limit)break;
+        if(tile!=_tiles.last)await Future<void>.delayed(const Duration(seconds:2));
       }
     }finally{client.close();}
     if(completed==0)throw const FormatException('Все секторы каталога недоступны');

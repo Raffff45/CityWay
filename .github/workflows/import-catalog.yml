@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'tool/preload_catalog.dart'
+      - 'tool/extract_catalog.py'
       - '.github/workflows/import-catalog.yml'
     branches: [main]
 permissions:
@@ -14,7 +15,7 @@ concurrency:
 jobs:
   import:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -22,8 +23,20 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: dart run tool/preload_catalog.dart
-      - run: flutter test test/catalog_map_test.dart
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Download and crop Geofabrik extract
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y osmium-tool
+          python -m pip install 'osmium>=4,<5'
+          curl --fail --location --retry 2 --max-time 300 https://download.geofabrik.de/asia/kazakhstan-latest.osm.pbf -o "$RUNNER_TEMP/kazakhstan.osm.pbf"
+          osmium extract --bbox=76.62,43.05,77.22,43.46 --strategy=complete_ways "$RUNNER_TEMP/kazakhstan.osm.pbf" -o "$RUNNER_TEMP/almaty.osm.pbf"
+          python tool/extract_catalog.py "$RUNNER_TEMP/almaty.osm.pbf" "$RUNNER_TEMP/almaty.json"
+      - run: dart run tool/preload_catalog.dart --file "$RUNNER_TEMP/almaty.json"
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - run: flutter test
       - uses: actions/upload-artifact@v4
         with:
           name: imported-cityway-catalog
@@ -36,3 +49,12 @@ jobs:
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "Refresh bundled OpenStreetMap catalog"
           git push origin HEAD:main
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: flutter build apk --debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cityway-expanded-catalog-apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
