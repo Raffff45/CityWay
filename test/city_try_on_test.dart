@@ -34,8 +34,18 @@ void main() {
     ))));
     await tester.tap(find.text('Open shop'));
     await tester.pumpAndSettle();
-    final first=find.text('Примерить').first;
+    // The redesigned shop uses a scrollable, animated product grid.
+    // Select the exact reward rather than an arbitrary matching label.
+    final item=cityRewards.first;
+    final first=find.byKey(ValueKey('try-on-${item.id}'));
+    final list=find.byKey(const ValueKey('city-shop-list'));
+    final scrollable=find.descendant(of:list,matching:find.byType(Scrollable)).first;
+    await tester.scrollUntilVisible(first,150,scrollable:scrollable);
     await tester.ensureVisible(first);
+    await tester.pumpAndSettle();
+    expect(first.hitTestable(),findsOneWidget);
+    final buy=find.byKey(ValueKey('buy-${item.id}'));
+    expect(tester.widget<FilledButton>(buy).onPressed,isNull);
     await tester.tap(first);
     await tester.pumpAndSettle();
     expect(selected,cityRewards.first);
