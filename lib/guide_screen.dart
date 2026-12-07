@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 import 'guide_service.dart';
 import 'route_service.dart';
 import 'city_effects.dart';
+import 'city_fonts.dart';
 import 'design_assets.dart';
 
 class GuideScreen extends StatefulWidget {
@@ -126,7 +127,7 @@ class _GuideScreenState extends State<GuideScreen>{
       Padding(padding:const EdgeInsets.all(22),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Row(children:[const Icon(Icons.auto_awesome_rounded,color:Color(0xffffd58b),size:18),const SizedBox(width:7),
           Expanded(child:Text(eyebrow,style:const TextStyle(fontWeight:FontWeight.w800,fontSize:11,letterSpacing:1.4,color:Color(0xffffe4b1))))]),
-        const SizedBox(height:18),Text(title,style:const TextStyle(color:Colors.white,fontSize:32,fontWeight:FontWeight.w900,height:1.08)),
+        const SizedBox(height:18),Text(title,style:CityFonts.editorial(fontSize:30,color:Colors.white,height:1.16,letterSpacing:-.25)),
         const SizedBox(height:10),Text(subtitle,style:const TextStyle(color:Colors.white, height:1.5,fontSize:14)),
         const SizedBox(height:8),const Text('Тематическая иллюстрация',style:TextStyle(color:Colors.white70,fontSize:10)),
       ])),
@@ -137,27 +138,42 @@ class _GuideScreenState extends State<GuideScreen>{
     const SizedBox(height:6),Text(['Идея','Настройки','Маршрут'][i],style:TextStyle(color:i==step?c.primary:c.onSurfaceVariant,fontSize:11,fontWeight:i==step?FontWeight.w800:FontWeight.w500)),
   ])))]);
   Widget scenario(String name,String desc,String picture,IconData icon,VoidCallback action,int index){
-    return CityStagger(index:index,child:CityPressMotion(child:Card(clipBehavior:Clip.antiAlias,child:InkWell(onTap:action,child:Padding(
-      padding:const EdgeInsets.all(10),child:Row(children:[
-        SizedBox(width:88,child:image(picture,height:88)),const SizedBox(width:12),
-        Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Icon(icon,color:c.primary,size:19),const SizedBox(height:4),
-          Text(name,style:const TextStyle(fontSize:17,fontWeight:FontWeight.w800)),
-          Text(desc,style:TextStyle(fontSize:12,color:c.onSurfaceVariant,height:1.35)),
-        ])),Icon(Icons.chevron_right,color:c.primary),
-      ]))))));
+    return CityStagger(index:index,child:CityPressMotion(child:Material(
+      borderRadius:BorderRadius.circular(28),clipBehavior:Clip.antiAlias,
+      child:Stack(children:[
+        Positioned.fill(child:Image.asset(localPhoto(picture),fit:BoxFit.cover,
+          errorBuilder:(_,__,___)=>ColoredBox(color:c.primary))),
+        Positioned.fill(child:DecoratedBox(decoration:BoxDecoration(
+          gradient:LinearGradient(colors:[Color.lerp(c.primary,Colors.black,.78)!.withValues(alpha:.95),Colors.black.withValues(alpha:.30)],stops:const [0,1])))),
+        ConstrainedBox(constraints:const BoxConstraints(minHeight:128),child:Padding(
+          padding:const EdgeInsets.all(16),child:Row(children:[
+            Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisAlignment:MainAxisAlignment.center,children:[
+              Icon(icon,color:const Color(0xffffe4b1),size:20),const SizedBox(height:6),
+              Text(name,style:const TextStyle(fontSize:18,fontWeight:FontWeight.w800,color:Colors.white)),
+              const SizedBox(height:4),Text(desc,style:const TextStyle(fontSize:12,color:Colors.white,height:1.35)),
+            ])),const SizedBox(width:12),
+            const CircleAvatar(radius:18,backgroundColor:Colors.white24,foregroundColor:Colors.white,child:Icon(Icons.arrow_forward_rounded,size:18)),
+          ]),
+        )),
+        Positioned.fill(child:Material(type:MaterialType.transparency,child:InkWell(onTap:action))),
+      ]),
+    )));
   }
   List<Widget> introduction()=>[
-    CityReveal(child:hero('${widget.traveler}, открой Алматы по-своему','Не знаешь, куда сходить? Расскажи, какой день тебе хочется провести. CityWay подберёт места, соберёт их в последовательную прогулку и рассчитает примерное время и расходы.')),
+    CityReveal(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text('${widget.traveler}, каким будет твоё следующее путешествие?',style:CityFonts.editorial(fontSize:30,color:c.onSurface,height:1.18)),
+      const SizedBox(height:10),Text('Иногда лучший день начинается без готового плана. Расскажи, чего тебе хочется сегодня, а CityWay превратит это в твою персональную прогулку.',style:TextStyle(color:c.onSurfaceVariant,fontSize:14,height:1.5)),
+    ])),
     const SizedBox(height:20),
     Text('Какое сегодня настроение?',style:Theme.of(context).textTheme.headlineSmall),
     const SizedBox(height:5),Text('Выбери сценарий или создай свой маршрут.',style:TextStyle(color:c.onSurfaceVariant)),
     const SizedBox(height:12),
-    scenario('Лёгкая прогулка','Парки, культура и чашка кофе · 4 часа','guide_walk',Icons.park_rounded,()=>preset({'Парки','Культура','Кофе'},7000,4,'relaxed'),0),
-    scenario('Гастрономический день','Кофейни и рестораны · 6 часов','restaurant',Icons.restaurant_rounded,()=>preset({'Рестораны','Кофе'},20000,6,'balanced'),1),
-    scenario('История города','Архитектура, театры и музеи · 6 часов','review_40',Icons.museum_rounded,()=>preset({'Культура','Места','Парки'},9000,6,'balanced'),2),
-    scenario('День впечатлений','Развлечения и красивые места · 8 часов','guide_panorama',Icons.landscape_rounded,()=>preset({'Отдых','Парки','Кофе','Места'},18000,8,'active'),3),
-    scenario('Без лишних расходов','Парки и городские места · 4 часа','evening',Icons.savings_outlined,()=>preset({'Парки','Места'},0,4,'relaxed'),4),
+    const SizedBox(height:12),scenario('Романтическая прогулка','Уютные кофейни, парки и красивые виды · 4 часа · до 10 000 ₸','guide_panorama',Icons.favorite_outline,()=>preset({'Парки','Кофе','Отдых','Места'},10000,4,'relaxed'),0),
+    const SizedBox(height:12),scenario('Лёгкая прогулка','Парки, культура и чашка кофе · 4 часа · до 7 000 ₸','guide_walk',Icons.park_rounded,()=>preset({'Парки','Культура','Кофе'},7000,4,'relaxed'),1),
+    const SizedBox(height:12),scenario('Гастрономический день','Кофейни и рестораны · 6 часов','restaurant',Icons.restaurant_rounded,()=>preset({'Рестораны','Кофе'},20000,6,'balanced'),1),
+    const SizedBox(height:12),scenario('История города','Архитектура, театры и музеи · 6 часов','review_40',Icons.museum_rounded,()=>preset({'Культура','Места','Парки'},9000,6,'balanced'),2),
+    const SizedBox(height:12),scenario('День впечатлений','Развлечения и красивые места · 8 часов','guide_panorama',Icons.landscape_rounded,()=>preset({'Отдых','Парки','Кофе','Места'},18000,8,'active'),3),
+    const SizedBox(height:12),scenario('Без лишних расходов','Парки и городские места · 4 часа','evening',Icons.savings_outlined,()=>preset({'Парки','Места'},0,4,'relaxed'),4),
     const SizedBox(height:12),FilledButton.icon(onPressed:()=>go(1),icon:const Icon(Icons.tune),label:const Text('Настроить свой день')),
   ];
   List<Widget> settings()=>[
@@ -282,7 +298,7 @@ class _GuideScreenState extends State<GuideScreen>{
       body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:560),child:Column(children:[
         Padding(padding:const EdgeInsets.fromLTRB(16,8,16,8),child:stepper()),
         if(generating)const LinearProgressIndicator(),
-        Expanded(child:ListView(controller:scroll,padding:const EdgeInsets.fromLTRB(16,8,16,20),children:[
+        Expanded(child:ListView(controller:scroll,padding:const EdgeInsets.fromLTRB(20,8,20,20),children:[
           if(step==0)...introduction() else if(step==1)...settings() else if(p!=null)...result(p),
         ])),
         if(step==1||step==2&&p!=null&&p.stops.isNotEmpty)Material(color:c.surface,elevation:3,child:Padding(
