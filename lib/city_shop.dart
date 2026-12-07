@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'city_wallet.dart';
+import 'city_effects.dart';
 
 class CityCoin extends StatelessWidget {
   const CityCoin({super.key,this.size=22});
@@ -65,7 +66,7 @@ class _CityShopState extends State<CityShop>{
               const Text('ТВОЙ БАЛАНС',style:TextStyle(color:Colors.white70,fontSize:11,letterSpacing:1.4,fontWeight:FontWeight.w700)),
               const SizedBox(height:10),
               Row(children:[const CityCoin(size:40),const SizedBox(width:12),
-                Expanded(child:Text('${wallet.balance}',style:const TextStyle(color:Colors.white,fontSize:36,fontWeight:FontWeight.w900)))]),
+                Expanded(child:CityCount(value:wallet.balance,style:const TextStyle(color:Colors.white,fontSize:36,fontWeight:FontWeight.w900)))]),
               const SizedBox(height:6),
               const Text('CityCoins · монеты за открытия',style:TextStyle(color:Colors.white70)),
             ])),
@@ -84,7 +85,7 @@ class _CityShopState extends State<CityShop>{
           Text('Примерь любой предмет бесплатно прямо в приложении.',style:TextStyle(color:c.onSurfaceVariant,fontSize:13)),
           const SizedBox(height:12),
           if(items.isEmpty)Padding(padding:const EdgeInsets.all(16),child:Text(inventory&&wallet.owned.isEmpty?'Твоя коллекция пока пуста. Купи первый предмет в магазине.':'Ничего не найдено.')),
-          for(final item in items)Padding(padding:const EdgeInsets.only(bottom:10),child:rewardCard(c,item)),
+          for(final item in items)Padding(key:ValueKey(item.id),padding:const EdgeInsets.only(bottom:10),child:CityStagger(index:items.indexOf(item),child:rewardCard(c,item))),
           const SizedBox(height:12),
           Text('Как заработать?',style:TextStyle(fontSize:21,fontWeight:FontWeight.w800,color:c.onSurface)),
           const SizedBox(height:8),
