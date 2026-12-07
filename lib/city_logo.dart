@@ -1,0 +1,15 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+
+// Compact version of the supplied CityWay brand artwork.
+final _logoBytes = base64Decode('UklGRqYEAABXRUJQVlA4IJoEAABQFgCdASpQAFAAPwlsrVGrpaQirNmcyXAhCWoAwzIcWr6KE44BUWLZO0zlmt1S7/sylgjpjGjjkJp79Z5jhDiM3/cMO7yjFuwOqPgcjfCOK3xKXSb2V9e3OOHnrCEwmFgP/Pj4zujRHKwVndqGLfLwl3CNYaPiBUf8+HAzztCNSaQ9WMra//o0YDmfexpI/cjoBKu6kPPTRllKBn+xxZ6wK5yvMwpzrNh//ItMiwC/5HOdoTzc9+B83EvAAP74sZRc9mlspw0EnZt/5tsLvBV8T7GKCSinGB8cI5V/H5e/mXu34bs34M1oWfNIV4Pgz/q/9yUFKh2vei08z4jdyC9VGvmXkqWk/a7ZJ1XCfVrgOLsVu9CTc/O5U+w5urYbNFrQ58EQy0D2R4flhcTXp893vsFYxBUlp8JD1PGjtIup4/9RcVbeBvujZ5j1PG+5k7syhqUsB+aSbqtU1Tn7ByRG4Nh/IzmIxU9uegnDflkeF+nbqmOQReOzrtxmAnKGinlDivmyImGWrnfBoH5kUjbIU57XY4EGv8iX45qhfp3FNHsPsP7ghjGr9fMKsGnOR6O+JG8Z5r9g2BH0YYV7pYKsebf5MDPILmG7Orejkn6tONMbK5nCDB78uTiQqrf8iTFA8rrN5DD2a1qzP5W7NMno4FWYgn8ESaiTV2+hAs9GT9z9NbxrVNkqwPq6Yto41YYAbipO4PdaIKfUzaJ3o+Z9+RvNfmbQOZXkKzdmppqV3eNe8dFF+bUN3ha/eCmlD5/79tPZmvyq2H/RBEiQyeP6kyqmamYa10Qs02xehNk+Jcnz8sHdlpUYZq7xV8LhU1E32ErBejVlrtHOMxwsbCpc1l9c2ORa0Jgyviv+7ZX+aYIMqLSARmJ3SRwdYvvfTm1i8k2PxD8VLzfUdJHK8pSaP4GD9wBa1+r7nyxWfinP/O4KvXs8MpIe6HHEmH3aNMMSduJfiFqr2HK3+dhDRZdlyZaa9tayMI55wN8UOa91ihjV0bmzWXAOUL16+9oI6QsD5MxpEtBIGLsspjtF48hi+wgEbQ31aOSKF7k/yf0bgZmv4QLS9y0skEHIvkgXphjSMKhETiL/In4UfmKLLwNZCNw+TmCI66+QEeI+SQRaTxXN0ABejlIXD6MhVx8Yn4XpSATCxs9qYU7aMmlYYPPJXt5tQUBlg5SSZW2g096VOCquCYNZw3UmWkJzrFJfF7hldTilDBZkGSLMs7TR+474ovgLf/Ti03MNE9OGpIsbb5JPyJLoagrF4ntTDi3214hFcdb18Wk8co0IYjLSoNDWZKEYZpjjRpTG313TxyJvTKXYI06LD0itVyxMim1SDp/29NGKqOJxUknZ7EMRalFvqzuCNQ7Hlu/ub/XjssDoADZSAeNIhA8OwWmVI0z3E56P5c3NLGDckXfXB/21z5fMqYiQrgAO+JtFX/thjpfHNpISYy1c/dDsu4t3jenKndwzmka00nivSnyN5TAGTwI6PxnHihq1VozcHqk337vID2Z9369fchwVIPjM5xPrjP2zLjMOJfkts369cNMXzjsaIygIZ8ivPTAAAA==');
+class CityLogo extends StatelessWidget {
+  const CityLogo({super.key,this.size=40});
+  final double size;
+  @override Widget build(BuildContext context) => ClipRRect(
+    borderRadius:BorderRadius.circular(size*.22),
+    child:Image.memory(_logoBytes,width:size,height:size,fit:BoxFit.cover,
+      errorBuilder:(_,__,___)=>SizedBox(width:size,height:size,
+        child:Icon(Icons.explore_rounded,size:size*.8,color:Theme.of(context).colorScheme.primary))),
+  );
+}
