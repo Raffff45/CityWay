@@ -52,7 +52,7 @@ class CityWay extends StatefulWidget {
   @override State<CityWay> createState()=>_CityWayState();
 }
 class _CityWayState extends State<CityWay> {
-  int tab=0; int profileSection=0; int feedSection=0; String galleryQuery=''; bool galleryPhotosOnly=false; bool highRating=false; bool dark=false; late bool onboarded; late String name;
+  int tab=0; int profileSection=0; int feedSection=0; String galleryQuery=''; bool galleryPhotosOnly=false; bool highRating=false; bool dark=false; late bool onboarded; late String name; bool entryComplete=false; bool showMapPlaces=false;
   late List<Place> places; late Set<String> favorites, visited; late List<String> stops;
   late Map<String,Place> placeIndex;
   int dataRevision=0;
@@ -160,10 +160,15 @@ class _CityWayState extends State<CityWay> {
     finally{if(mounted)setState(()=>routing=false);}
   }
   Future<String?> pickPhoto(BuildContext c) async {try{final f=await ImagePicker().pickImage(source:ImageSource.gallery,maxWidth:900,maxHeight:900,imageQuality:70);if(f==null)return null;final b=await f.readAsBytes();if(b.length>1200000){if(c.mounted)notify(c,'Выберите фото меньше 1,2 МБ');return null;}return base64Encode(b);}catch(e){if(c.mounted)notify(c,'Не удалось открыть фото');return null;}}
-  Widget welcome(BuildContext c)=>CityOnboarding(onFinish:(newName,interests){
-    change((){name=newName;onboarded=true;});
-    prefs.setStringList('guide_interests',interests.toList());
-  });
+  Widget welcome(BuildContext c)=>CityOnboarding(
+    returning:onboarded,profileName:name,placeCount:places.length,
+    initialInterests:(prefs.getStringList('guide_interests')??[]).toSet(),
+    onFinish:(newName,interests){
+      if(onboarded){setState(()=>entryComplete=true);return;}
+      change((){name=newName;onboarded=true;entryComplete=true;});
+      prefs.setStringList('guide_interests',interests.toList());
+    },
+  );
   Color markerColor(String cat)=>switch(cat){'Рестораны'=>const Color(0xffdb6b3c),'Кофе'=>const Color(0xff97643c),'Парки'=>const Color(0xff268a60),'Культура'=>const Color(0xff6759e8),'Магазины'=>const Color(0xff3776c3),'Отдых'=>const Color(0xffc54882),_=>const Color(0xff496881)};
   void updateQuery(String value){if(search.text!=value){search.value=TextEditingValue(text:value,selection:TextSelection.collapsed(offset:value.length));}if(mapSearch.text!=value){mapSearch.value=TextEditingValue(text:value,selection:TextSelection.collapsed(offset:value.length));}setState((){query=value;selectedPlaceId=null;});}
   void chooseCategory(String value)=>setState((){category=value;selectedPlaceId=null;});
@@ -291,7 +296,10 @@ class _CityWayState extends State<CityWay> {
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner:false, title:'CityWay', theme:cityTheme(false),
     darkTheme:cityTheme(true), themeMode:dark?ThemeMode.dark:ThemeMode.light,
-    home:Builder(builder:(c)=>onboarded?home(c):welcome(c)),
+    home:Builder(builder:(c)=>AnimatedSwitcher(
+      duration:MediaQuery.disableAnimationsOf(c)?Duration.zero:const Duration(milliseconds:480),
+      child:onboarded&&entryComplete?KeyedSubtree(key:const ValueKey('home'),child:home(c)):KeyedSubtree(key:const ValueKey('entry'),child:welcome(c)),
+    )),
   );
   ColorScheme colors(BuildContext c)=>Theme.of(c).colorScheme;
   Widget gap([double h=12])=>SizedBox(height:h);
@@ -372,7 +380,7 @@ class _CityWayState extends State<CityWay> {
   Widget placeImage(Place p,{double height=144,double? width,double radius=16})=>picture(imageKey(p),height:height,width:width,radius:radius);
   String distanceText(Place p)=>gps==null?'GPS не включён':distance(p)<1?'${(distance(p)*1000).round()} м':'${distance(p).toStringAsFixed(1)} км';
   String displayName(Place p)=>p.id=='osm/node/5247289512'?'Nedelka Coffee':p.id=='kok_tobe_tower'?'Кок-Тобе':p.name;
-  String? get featuredId=>selectedPlaceId??'kok_tobe_tower';
+  String? get featuredId=>selectedPlaceId;
   List<PersonalSuggestion> get personalSuggestions=>PersonalService.recommend(
     catalog:places.map((p)=>GuideOption(p.id,displayName(p),p.category,p.point,favorite:favorites.contains(p.id),visited:visited.contains(p.id))).toList(),
     interests:(prefs.getStringList('guide_interests')??[]).toSet(),
@@ -535,12 +543,10 @@ class _CityWayState extends State<CityWay> {
     ]),
   ]),radius:20);
   double mapZoom=13;
-  List<Place> get mapPlaces{
-    final list=filtered.toList();
-    final selected=selectedPlaceId==null?null:find(selectedPlaceId!);
-    if(selected!=null&&!list.contains(selected))list.add(selected);
-    return list;
-  }
+  List<Place> get mapPlaces=>visibleMapItems(filtered,
+    enabled:showMapPlaces,selected:selectedPlaceId==null?null:find(selectedPlaceId!));
+  void toggleMapPlaces(){setState(()=>showMapPlaces=!showMapPlaces);}
+
   void openMapGroup(BuildContext c,MapGroup<Place> group){
     if(mapZoom<16.5){
       try{mapController.move(group.center,min(17.0,mapZoom+2));}catch(_){}
@@ -553,7 +559,7 @@ class _CityWayState extends State<CityWay> {
       }))));
   }
   Widget cityMap(BuildContext c,{bool preview=false}){
-    final groups=preview?<MapGroup<Place>>[]:groupMapPoints(mapPlaces,(p)=>p.point,mapZoom,keepSeparate:(p)=>p.id==selectedPlaceId);
+    final groups=preview||tab!=1?<MapGroup<Place>>[]:groupMapPoints(mapPlaces,(p)=>p.point,mapZoom,keepSeparate:(p)=>p.id==selectedPlaceId,cellSize:mapZoom<15?72:54);
     final items=preview?routeStops:groups.where((g)=>g.items.length==1).map((g)=>g.items.single).toList();
     return FlutterMap(key:preview?ValueKey('preview-${stops.join(',')}-${gps?.latitude}-${gps?.longitude}'):const ValueKey('city-map'),mapController:preview?null:mapController,options:MapOptions(initialCenter:preview&&routeStops.isNotEmpty?routeStops.first.point:center,initialZoom:13,initialCameraFit:preview&&routeStops.length>1?CameraFit.coordinates(coordinates:[if(gps!=null)gps!,...routeStops.map((p)=>p.point)],padding:const EdgeInsets.all(30),maxZoom:15):null,onTap:preview?null:(_,__){if(selectedPlaceId!=null)setState(()=>selectedPlaceId=null);},onPositionChanged:preview?null:(camera,gesture){if(camera.zoom.floor()!=mapZoom.floor()||(camera.zoom>=15)!=(mapZoom>=15)){setState(()=>mapZoom=camera.zoom);}else{mapZoom=camera.zoom;}}),children:[
       ColorFiltered(colorFilter:ColorFilter.matrix(dark?darkMapMatrix:lightMapMatrix),child:TileLayer(urlTemplate:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',userAgentPackageName:'kz.cityway.cityway')),
@@ -584,13 +590,21 @@ class _CityWayState extends State<CityWay> {
       return Column(children:[
         Padding(padding:const EdgeInsets.fromLTRB(12,8,12,5),child:Column(children:[
           searchBar(c,mapSearch,'Найти место на карте',submit:(){if(filtered.isNotEmpty)focusPlace(filtered.first);}),
-          if(!compact)...[gap(4),categoryChips(c,map:true)],
+          if(!compact&&showMapPlaces)...[gap(4),categoryChips(c,map:true)],
         ])),
         Expanded(child:Stack(children:[
           Positioned.fill(child:cityMap(c)),
-          Positioned(top:8,left:8,child:Material(color:colors(c).surface,borderRadius:BorderRadius.circular(14),child:InkWell(borderRadius:BorderRadius.circular(14),onTap:()=>mapResults(c),child:Padding(padding:const EdgeInsets.symmetric(horizontal:10,vertical:9),child:Row(mainAxisSize:MainAxisSize.min,children:[
-            Icon(Icons.list_alt,size:18,color:colors(c).primary),const SizedBox(width:6),Text('${filtered.length} мест',style:const TextStyle(fontWeight:FontWeight.w700,fontSize:12)),
-          ]))))),
+          Positioned(top:10,left:10,right:10,child:Align(alignment:Alignment.topLeft,child:Wrap(spacing:8,runSpacing:6,children:[
+            FilledButton.tonalIcon(
+              key:const ValueKey('map-layer-toggle'),onPressed:toggleMapPlaces,
+              icon:Icon(showMapPlaces?Icons.layers_clear_outlined:Icons.layers_outlined,size:19),
+              label:Text(showMapPlaces?'Скрыть места':'Показать места'),
+              style:FilledButton.styleFrom(backgroundColor:showMapPlaces?colors(c).primary:colors(c).surface,foregroundColor:showMapPlaces?colors(c).onPrimary:colors(c).onSurface,elevation:2,minimumSize:const Size(0,42)),
+            ),
+            Material(color:colors(c).surface,borderRadius:BorderRadius.circular(16),elevation:2,child:InkWell(borderRadius:BorderRadius.circular(16),onTap:()=>mapResults(c),child:Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:12),child:Row(mainAxisSize:MainAxisSize.min,children:[
+              Icon(Icons.list_alt,size:17,color:colors(c).primary),const SizedBox(width:6),Text('${filtered.length} мест',style:const TextStyle(fontWeight:FontWeight.w700,fontSize:12)),
+            ])))),
+          ]))),
           if(!compact)Positioned(right:10,bottom:30,child:Column(children:[
             roundButton(c,Icons.add,()=>zoomMap(1),tooltip:'Увеличить'),gap(6),
             roundButton(c,Icons.remove,()=>zoomMap(-1),tooltip:'Уменьшить'),gap(10),
@@ -621,7 +635,10 @@ class _CityWayState extends State<CityWay> {
                 IconButton(onPressed:()=>detail(c,selected),icon:const Icon(Icons.info_outline),tooltip:'Подробнее'),
               ]),
             ]),radius:20)
-            else Row(children:[Expanded(child:TextButton.icon(onPressed:()=>mapResults(c),icon:const Icon(Icons.list),label:const Text('Список мест'))),Expanded(child:TextButton.icon(onPressed:()=>surprise(c),icon:const Icon(Icons.auto_awesome),label:const Text('Удиви меня')))]),
+            else Row(children:[
+              Expanded(child:TextButton.icon(onPressed:()=>mapResults(c),icon:const Icon(Icons.list),label:const Text('Список мест'))),
+              Expanded(child:TextButton.icon(onPressed:()=>surprise(c),icon:const Icon(Icons.auto_awesome),label:const Text('Удиви меня'))),
+            ]),
           ]),
         )),
       ]);

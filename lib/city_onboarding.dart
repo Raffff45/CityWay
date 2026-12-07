@@ -1,46 +1,110 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'guide_service.dart';
+import 'design_assets.dart';
 
 class CityOnboarding extends StatefulWidget{
   final void Function(String,Set<String>) onFinish;
-  const CityOnboarding({super.key,required this.onFinish});
+  final bool returning;
+  final String profileName;
+  final int placeCount;
+  final Set<String> initialInterests;
+  const CityOnboarding({super.key,required this.onFinish,this.returning=false,this.profileName='',this.placeCount=0,this.initialInterests=const {}});
   @override State<CityOnboarding> createState()=>_CityOnboardingState();
 }
+
 class _CityOnboardingState extends State<CityOnboarding>{
   int step=0;
-  final name=TextEditingController();
-  final interests=<String>{'Парки','Культура','Кофе'};
-  @override void dispose(){name.dispose();super.dispose();}
+  late final name=TextEditingController(text:widget.returning?widget.profileName:'');
+  late final interests=<String>{...(widget.initialInterests.isEmpty?{'Парки','Культура','Кофе'}:widget.initialInterests)};
+  late final pages=PageController();
+  static const photos=['kok','park','coffee'];
+  static const headings=['Твой город.\nТвои открытия.','Каждый день —\nновый маршрут.','Сохрани моменты,\nа не только адреса.'];
+  static const descriptions=['Открой знакомый Алматы с новой стороны. Найди своё следующее любимое место.','Выбери интересы, время и бюджет — CityWay поможет составить собственную прогулку.','Твой личный фотоальбом, заметки и любимые места всегда с тобой.'];
+  static const icons=[Icons.explore_outlined,Icons.route_outlined,Icons.photo_library_outlined];
+  int get last=>widget.returning?2:3;
+  bool get profileStep=>!widget.returning&&step==3;
+  @override void dispose(){name.dispose();pages.dispose();super.dispose();}
+  void finish(){
+    FocusManager.instance.primaryFocus?.unfocus();
+    widget.onFinish(widget.returning?widget.profileName:name.text.trim(),{...interests});
+  }
+  void go(int target){
+    if(target<0||target>last)return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    if(MediaQuery.disableAnimationsOf(context)){pages.jumpToPage(target);}else{pages.animateToPage(target,duration:const Duration(milliseconds:420),curve:Curves.easeInOutCubic);}
+  }
+  Widget feature(BuildContext context,int index){
+    final c=Theme.of(context).colorScheme;
+    return LayoutBuilder(builder:(ctx,limits)=>SingleChildScrollView(
+      padding:const EdgeInsets.fromLTRB(24,10,24,8),
+      child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        SizedBox(height:(limits.maxHeight*.60).clamp(160.0,380.0).toDouble(),width:double.infinity,
+          child:ClipRRect(borderRadius:BorderRadius.circular(30),child:Stack(fit:StackFit.expand,children:[
+            Image.asset(localPhoto(photos[index]),fit:BoxFit.cover,errorBuilder:(_,__,___)=>ColoredBox(color:c.primary)),
+            const DecoratedBox(decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topCenter,end:Alignment.bottomCenter,colors:[Color(0x050f172a),Color(0x10111b30),Color(0xe61b1735)],stops:[0,.35,1]))),
+            Positioned(top:16,left:16,child:Container(padding:const EdgeInsets.symmetric(horizontal:12,vertical:8),decoration:BoxDecoration(color:const Color(0x99212636),borderRadius:BorderRadius.circular(50)),child:const Row(mainAxisSize:MainAxisSize.min,children:[Icon(Icons.location_on_outlined,color:Colors.white,size:16),SizedBox(width:5),Text('АЛМАТЫ',style:TextStyle(color:Colors.white,fontSize:11,letterSpacing:1.3,fontWeight:FontWeight.w800))]))),
+            Positioned(bottom:18,left:18,right:18,child:TweenAnimationBuilder<double>(
+              key:ValueKey('intro-$index-$step'),duration:MediaQuery.disableAnimationsOf(context)?Duration.zero:const Duration(milliseconds:650),tween:Tween(begin:0,end:1),curve:Curves.easeOutCubic,
+              builder:(ctx,value,child)=>Opacity(opacity:value,child:Transform.translate(offset:Offset(0,18*(1-value)),child:child)),
+              child:Row(children:[
+                Container(width:54,height:54,decoration:BoxDecoration(color:const Color(0x38ffffff),border:Border.all(color:const Color(0x44ffffff)),borderRadius:BorderRadius.circular(18)),child:Icon(icons[index],color:Colors.white,size:28)),
+                const SizedBox(width:12),
+                Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[
+                  Text(index==0?'${widget.placeCount} мест':index==1?'Личный путеводитель':'Твоя галерея',style:const TextStyle(color:Colors.white,fontSize:18,fontWeight:FontWeight.w800)),
+                  const Text('CITYWAY · ALMATY',style:TextStyle(color:Color(0xffe2dcff),fontSize:10,letterSpacing:1.2)),
+                ])),
+              ]),
+            )),
+            const Positioned(top:16,right:14,child:Text('Иллюстрация',style:TextStyle(color:Colors.white,fontSize:10,shadows:[Shadow(blurRadius:6,color:Colors.black)]))),
+          ]))),
+        const SizedBox(height:20),
+        if(widget.returning&&index==0)Padding(padding:const EdgeInsets.only(bottom:8),child:Text('С возвращением, ${widget.profileName}!',style:TextStyle(color:c.primary,fontWeight:FontWeight.w800,fontSize:15))),
+        Text(headings[index],style:TextStyle(fontSize:33,fontWeight:FontWeight.w900,height:1.09,letterSpacing:-1.1,color:c.onSurface)),
+        const SizedBox(height:10),
+        Text(descriptions[index],style:TextStyle(color:c.onSurfaceVariant,fontSize:15,height:1.5)),
+      ]),
+    ));
+  }
+  Widget profile(BuildContext context){
+    final c=Theme.of(context).colorScheme;
+    return SingleChildScrollView(padding:const EdgeInsets.fromLTRB(24,10,24,20),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Container(width:double.infinity,padding:const EdgeInsets.all(22),decoration:BoxDecoration(gradient:LinearGradient(colors:[c.primaryContainer,c.surfaceContainerLow]),borderRadius:BorderRadius.circular(26)),child:Row(children:[
+        CircleAvatar(radius:30,backgroundColor:c.primary,foregroundColor:c.onPrimary,child:const Icon(Icons.person_outline,size:32)),
+        const SizedBox(width:14),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text('Твой профиль',style:TextStyle(fontSize:24,fontWeight:FontWeight.w900,color:c.onSurface)),
+          const SizedBox(height:5),Text('Личный, без пароля и сервера',style:TextStyle(color:c.onSurfaceVariant)),
+        ])),
+      ])),
+      const SizedBox(height:20),const Text('Как тебя зовут?',style:TextStyle(fontSize:22,fontWeight:FontWeight.w800)),const SizedBox(height:10),
+      TextField(key:const ValueKey('onboarding-name'),controller:name,maxLength:40,textCapitalization:TextCapitalization.words,onChanged:(_)=>setState((){}),decoration:const InputDecoration(labelText:'Имя',prefixIcon:Icon(Icons.person_outline)),textInputAction:TextInputAction.done),
+      const SizedBox(height:14),const Text('Что тебе интересно?',style:TextStyle(fontSize:22,fontWeight:FontWeight.w800)),const SizedBox(height:8),
+      Text('Подберём места специально для тебя.',style:TextStyle(color:c.onSurfaceVariant)),const SizedBox(height:12),
+      Wrap(spacing:8,runSpacing:6,children:[for(final item in guideCategories)FilterChip(label:Text(item,style:TextStyle(color:interests.contains(item)?c.onPrimary:c.onSurface)),selected:interests.contains(item),onSelected:(v)=>setState((){if(v){interests.add(item);}else{interests.remove(item);}}))]),
+      const SizedBox(height:16),Row(children:[Icon(Icons.lock_outline,size:18,color:c.primary),const SizedBox(width:8),Expanded(child:Text('Настройки и фото остаются на устройстве.',style:TextStyle(color:c.onSurfaceVariant,fontSize:12)))]),
+    ]));
+  }
   @override Widget build(BuildContext context){
     final c=Theme.of(context).colorScheme;
-    const headings=['Твой город. Твои открытия.','Создай свой идеальный день','Давай познакомимся'];
-    const descriptions=['Открой интересные места Алматы, отмечай посещения и сохраняй любимые локации.','Подбери маршрут по интересам, времени и бюджету. Выбери пешую прогулку, машину или автобус.','Профиль хранится на этом устройстве. Не нужно регистрироваться или вводить пароль.'];
-    const icons=[Icons.explore_rounded,Icons.route_rounded,Icons.person_outline_rounded];
-    return Scaffold(body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:480),
-      child:Column(children:[
-        Padding(padding:const EdgeInsets.fromLTRB(24,12,24,8),child:Row(children:[
-          Text('CityWay',style:TextStyle(fontSize:24,fontWeight:FontWeight.w900,color:c.primary)),
-          const Spacer(),if(step>0)TextButton(onPressed:()=>setState(()=>step--),child:const Text('Назад')),
-          if(step<2)TextButton(onPressed:()=>setState(()=>step=2),child:const Text('Пропустить')),
-        ])),
-        Padding(padding:const EdgeInsets.symmetric(horizontal:24),child:Row(children:[
-          for(int i=0;i<3;i++)Expanded(child:AnimatedContainer(duration:const Duration(milliseconds:250),height:5,margin:const EdgeInsets.symmetric(horizontal:3),decoration:BoxDecoration(color:i<=step?c.primary:c.outlineVariant,borderRadius:BorderRadius.circular(5)))),
-        ])),
-        Expanded(child:AnimatedSwitcher(duration:const Duration(milliseconds:300),transitionBuilder:(child,animation)=>FadeTransition(opacity:animation,child:SlideTransition(position:Tween<Offset>(begin:const Offset(.07,0),end:Offset.zero).animate(animation),child:child)),
-          child:SingleChildScrollView(key:ValueKey(step),padding:const EdgeInsets.all(24),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            Container(height:180,width:double.infinity,decoration:BoxDecoration(gradient:LinearGradient(colors:[c.primary,c.primary.withValues(alpha:.65)]),borderRadius:BorderRadius.circular(30)),child:Icon(icons[step],size:94,color:c.onPrimary)),
-            const SizedBox(height:22),Text(headings[step],style:const TextStyle(fontSize:32,fontWeight:FontWeight.w800,height:1.12)),const SizedBox(height:10),Text(descriptions[step],style:const TextStyle(fontSize:16,height:1.4)),
-            if(step==2)...[
-              const SizedBox(height:20),TextField(controller:name,maxLength:40,textCapitalization:TextCapitalization.words,onChanged:(_)=>setState((){}),decoration:const InputDecoration(labelText:'Ваше имя',prefixIcon:Icon(Icons.person_outline))),
-              const SizedBox(height:10),const Text('Ваши интересы',style:TextStyle(fontSize:18,fontWeight:FontWeight.w700)),const SizedBox(height:8),
-              Wrap(spacing:8,runSpacing:5,children:[for(final item in guideCategories)FilterChip(label:Text(item),selected:interests.contains(item),onSelected:(v)=>setState((){if(v){interests.add(item);}else{interests.remove(item);}}))]),
-            ],
-          ])))),
-        Padding(padding:const EdgeInsets.all(24),child:SizedBox(width:double.infinity,child:FilledButton.icon(
-          onPressed:step==2&&name.text.trim().isEmpty?null:(){if(step<2){setState(()=>step++);}else{widget.onFinish(name.text.trim(),{...interests});}},
-          icon:Icon(step==2?Icons.explore:Icons.arrow_forward),label:Text(step==2?'Начать исследование':'Далее'),
-        ))),
-      ]),
-    ))));
+    final reduce=MediaQuery.disableAnimationsOf(context);
+    return Scaffold(body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:520),child:Column(children:[
+      Padding(padding:const EdgeInsets.fromLTRB(24,14,16,6),child:Row(children:[
+        Container(width:34,height:34,decoration:BoxDecoration(color:c.primary,borderRadius:BorderRadius.circular(11)),child:Icon(Icons.explore_outlined,color:c.onPrimary,size:22)),
+        const SizedBox(width:8),const Text('CityWay',style:TextStyle(fontSize:23,fontWeight:FontWeight.w900,letterSpacing:-.8)),
+        const Spacer(),
+        TextButton(key:const ValueKey('onboarding-skip'),onPressed:widget.returning?finish:profileStep?null:()=>go(last),child:Text(widget.returning?'В город':'Пропустить')),
+      ])),
+      Padding(padding:const EdgeInsets.symmetric(horizontal:24),child:Row(children:[
+        for(int i=0;i<=last;i++)Expanded(child:AnimatedContainer(duration:reduce?Duration.zero:const Duration(milliseconds:250),height:4,margin:const EdgeInsets.only(right:4),decoration:BoxDecoration(color:i<=step?c.primary:c.outlineVariant,borderRadius:BorderRadius.circular(5)))),
+      ])),
+      Expanded(child:PageView.builder(controller:pages,itemCount:last+1,onPageChanged:(value)=>setState(()=>step=value),itemBuilder:(ctx,index)=>index==3?profile(ctx):feature(ctx,index))),
+      Padding(padding:const EdgeInsets.fromLTRB(24,8,24,18),child:Row(children:[
+        if(step>0)...[IconButton.outlined(tooltip:'Назад',onPressed:()=>go(step-1),icon:const Icon(Icons.arrow_back)),const SizedBox(width:10)],
+        Expanded(child:FilledButton.icon(key:const ValueKey('onboarding-next'),onPressed:profileStep&&name.text.trim().isEmpty?null:(){
+          HapticFeedback.selectionClick();
+          if(step<last){go(step+1);}else{finish();}
+        },icon:Icon(step==last?Icons.explore_outlined:Icons.arrow_forward_rounded),label:Text(step==last?'Открыть город':'Далее'),style:FilledButton.styleFrom(minimumSize:const Size(0,56)))),
+      ])),
+    ])))));
   }
 }

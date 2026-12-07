@@ -13,6 +13,12 @@ void main(){
     expect(groups.any((g)=>g.items.length==1&&g.items.single==42),isTrue);
     expect(groups.length,lessThan(10000));
   });
+  test('hidden catalog retains just the chosen place',(){
+    expect(visibleMapItems([1,2,3],enabled:false),isEmpty);
+    expect(visibleMapItems([1,2,3],enabled:false,selected:2),[2]);
+    expect(visibleMapItems([1,2,3],enabled:true,selected:4),[1,2,3,4]);
+    expect(visibleMapItems([1,2,3],enabled:true,selected:2),[1,2,3]);
+  });
   test('coincident points remain accessible at high zoom',(){
     final groups=groupMapPoints([1,2,3],(_)=>const LatLng(43.25,76.9),18);
     expect(groups.single.items,[1,2,3]);

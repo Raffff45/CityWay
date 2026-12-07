@@ -8,3 +8,6 @@ The initial bundled catalog import completed just 1/13 Overpass sectors. The Git
 
 ## 0.9.2
 Personal gallery supports up to six user photos per entry, individual removal, horizontal previews, fullscreen paging and pinch-to-zoom. Legacy single-photo entries remain readable and backups accept both forms. The latest recorded visit date is retained for places with multiple memories. No public sharing or hosting is required.
+
+## 0.9.3
+The map starts with catalog markers hidden. A layer toggle enables larger clusters; the chosen marker, GPS and route remain visible when the catalog layer is off. Search and the place list remain available. Category filters appear when the layer is enabled. Every cold launch displays a skippable animated three-page welcome; first launch adds a local profile/interests page. Existing personal data is not reset. Reduced-motion preference is respected in introductory animations. No server registration or transport changes.
