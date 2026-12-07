@@ -26,26 +26,29 @@ void main() {
 
   testWidgets('gallery can be swiped and selected by thumbnail', (tester) async {
     final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
-    await tester.pumpWidget(MaterialApp(home: Scaffold(
-      body: CityGallery(
-        keys: const ['one', 'two', 'three'],
-        image: (key, height, radius) => SizedBox(
-          height: height, child: Center(child: Text(key)),
+    try {
+      await tester.pumpWidget(MaterialApp(home: Scaffold(
+        body: CityGallery(
+          keys: const ['one', 'two', 'three'],
+          image: (key, height, radius) => SizedBox(
+            height: height, child: Center(child: Text(key)),
+          ),
+          badge: const Text('Rating'),
         ),
-        badge: const Text('Rating'),
-      ),
-    )));
-    expect(find.text('1 / 3'), findsOneWidget);
-    final page = find.byType(PageView);
-    await tester.drag(page, Offset(-tester.getSize(page).width * .75, 0));
-    await tester.pumpAndSettle();
-    expect(find.text('2 / 3'), findsOneWidget);
-    final thumbnail = find.byKey(const ValueKey('city-gallery-thumbnail-2'));
-    expect(thumbnail.hitTestable(), findsOneWidget);
-    expect(tester.getSemantics(thumbnail).getSemanticsData().label, 'Иллюстрация 3');
-    await tester.tap(thumbnail);
-    await tester.pumpAndSettle();
-    expect(find.text('3 / 3'), findsOneWidget);
+      )));
+      expect(find.text('1 / 3'), findsOneWidget);
+      final page = find.byType(PageView);
+      await tester.drag(page, Offset(-tester.getSize(page).width * .75, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('2 / 3'), findsOneWidget);
+      final thumbnail = find.byKey(const ValueKey('city-gallery-thumbnail-2'));
+      expect(thumbnail.hitTestable(), findsOneWidget);
+      expect(tester.getSemantics(thumbnail).getSemanticsData().label, 'Иллюстрация 3');
+      await tester.tap(thumbnail);
+      await tester.pumpAndSettle();
+      expect(find.text('3 / 3'), findsOneWidget);
+    } finally {
+      semantics.dispose();
+    }
   });
 }
