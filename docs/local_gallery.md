@@ -23,3 +23,6 @@ Adds a stable daily discovery card from real curated catalog entries, random unv
 
 ## 0.9.7
 Adds local named place collections (six visual styles), add/remove places from details or picker, edit names/styles, delete collections, progress per collection, copy place list, convert to a route draft after confirmation. Recent place history is capped at 30 and can be cleared separately. Search matches multiple words in any order and normalizes ё/е. New local fields are included in backups; old backups remain compatible. No additional backend.
+
+## 0.9.8
+Adds an in-app monthly walk calendar based on saved routes, day selection, undated route scheduling, rescheduling and calendar export. Adds local spending journal with editable entries, categories, per-month totals, adjustable monthly budget and category breakdown. New records are included in backwards-compatible backups. Matching calendar/wallet shortcut cards appear on home, guide and profile. No new network dependencies.

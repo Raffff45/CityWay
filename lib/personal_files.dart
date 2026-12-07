@@ -5,6 +5,7 @@ import 'local_store.dart';
 import 'guide_service.dart';
 import 'gallery_album.dart';
 import 'place_collections.dart';
+import 'travel_tools.dart';
 
 class PersonalFiles{
   static Future<Directory> _directory(String name)async{
@@ -37,6 +38,8 @@ class PersonalFiles{
     // Backward compatible with backups made before personal collections.
     data.putIfAbsent('place_collections',()=>null);
     data.putIfAbsent('recent_places',()=> <String>[]);
+    data.putIfAbsent('travel_expenses',()=>null);
+    data.putIfAbsent('travel_budget',()=>null);
     if(!LocalStore.backupKeys.every(data.containsKey))throw const FormatException('Неполная копия');
     for(final k in ['name','avatar','mode','guide_config','trip_date','visit_dates']){
       if(data[k]!=null&&data[k] is! String)throw const FormatException('Некорректная настройка');
@@ -66,6 +69,9 @@ class PersonalFiles{
       }
     }
     PlaceCollection.validate(data['place_collections']);
+    TravelExpense.validate(data['travel_expenses']);
+    final budget=data['travel_budget'];
+    if(budget!=null&&(budget is! String||int.tryParse(budget)==null||int.parse(budget)<0||int.parse(budget)>100000000))throw const FormatException('Некорректный бюджет');
     if(data['recent_places'] is! List||(data['recent_places'] as List).any((v)=>v is! String))throw const FormatException('Некорректная история просмотра');
     _validatePhoto(data['avatar']);
     if(data['trip_date']!=null&&GuideConfig.validDate(data['trip_date'])==null)throw const FormatException('Некорректная дата');

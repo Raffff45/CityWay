@@ -95,7 +95,7 @@ class LocalStore {
     }
   }
 
-  static const backupKeys=[...keys,'mode','guide_config','trip_date','visit_dates','place_collections','recent_places'];
+  static const backupKeys=[...keys,'mode','guide_config','trip_date','visit_dates','place_collections','recent_places','travel_expenses','travel_budget'];
   Map<String,Object?> snapshot()=>{for(final k in backupKeys)k:_read(k)};
   void restoreSnapshot(Map<String,Object?> values){
     // All keys are explicitly whitelisted, including null settings. No SQL
