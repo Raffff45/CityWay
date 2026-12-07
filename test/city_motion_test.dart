@@ -25,6 +25,8 @@ void main() {
   });
 
   testWidgets('gallery can be swiped and selected by thumbnail', (tester) async {
+    final semantics = tester.ensureSemantics();
+    addTearDown(semantics.dispose);
     await tester.pumpWidget(MaterialApp(home: Scaffold(
       body: CityGallery(
         keys: const ['one', 'two', 'three'],
@@ -35,10 +37,14 @@ void main() {
       ),
     )));
     expect(find.text('1 / 3'), findsOneWidget);
-    await tester.drag(find.byType(PageView), const Offset(-600, 0));
+    final page = find.byType(PageView);
+    await tester.drag(page, Offset(-tester.getSize(page).width * .75, 0));
     await tester.pumpAndSettle();
     expect(find.text('2 / 3'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Иллюстрация 3'));
+    final thumbnail = find.byKey(const ValueKey('city-gallery-thumbnail-2'));
+    expect(thumbnail.hitTestable(), findsOneWidget);
+    expect(tester.getSemantics(thumbnail).getSemanticsData().label, 'Иллюстрация 3');
+    await tester.tap(thumbnail);
     await tester.pumpAndSettle();
     expect(find.text('3 / 3'), findsOneWidget);
   });
