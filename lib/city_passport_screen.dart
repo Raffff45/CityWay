@@ -80,7 +80,7 @@ class _CityPassportScreenState extends State<CityPassportScreen>{
             collectionHeader(c,collection),
             const SizedBox(height:8),
             for(final stamp in collection.stamps.where((s)=>!earnedOnly||stampEarned(s,claims)))
-              Padding(padding:const EdgeInsets.only(bottom:8),child:stampCard(c,stamp)),
+              Padding(padding:const EdgeInsets.only(bottom:8),child:CityStagger(index:cityStamps.indexOf(stamp),child:stampCard(c,stamp))),
             if(earnedOnly&&collection.progress(claims)==0)
               const Padding(padding:EdgeInsets.all(10),child:Text('Штампов пока нет.')),
             const SizedBox(height:18),
@@ -119,7 +119,7 @@ class _CityPassportScreenState extends State<CityPassportScreen>{
         color:tint.withValues(alpha:.10),border:Border.all(color:tint,width:2)),
         child:Padding(padding:const EdgeInsets.all(5),child:DecoratedBox(
           decoration:BoxDecoration(shape:BoxShape.circle,border:Border.all(color:tint.withValues(alpha:.6))),
-          child:Icon(unlocked?symbol(stamp):Icons.lock_outline,color:tint,size:31)))),
+          child:unlocked?CityStampMotion(child:Icon(symbol(stamp),color:tint,size:31)):Icon(Icons.lock_outline,color:tint,size:31)))),
       const SizedBox(width:12),
       Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Text(stamp.name,style:const TextStyle(fontWeight:FontWeight.w800,fontSize:15)),
