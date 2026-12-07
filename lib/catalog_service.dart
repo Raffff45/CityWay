@@ -12,15 +12,15 @@ class CatalogService{
     '43.15,76.78,43.255,76.94','43.15,76.94,43.255,77.10',
     '43.255,76.78,43.36,76.94','43.255,76.94,43.36,77.10',
   ];
-  static String query(String bbox)=>'''
+  static String query(String bbox)=>r'''
 [out:json][timeout:35];
 (
- nwr["amenity"~"^(restaurant|cafe|fast_food|theatre|cinema|library|arts_centre|marketplace)$"]["name"]($bbox);
- nwr["leisure"~"^(park|garden|sports_centre|fitness_centre|swimming_pool|playground)$"]["name"]($bbox);
- nwr["tourism"~"^(museum|gallery|attraction|viewpoint|zoo|theme_park)$"]["name"]($bbox);
- nwr["shop"~"^(mall|supermarket|department_store|books)$"]["name"]($bbox);
+ nwr["amenity"~"^(restaurant|cafe|fast_food|theatre|cinema|library|arts_centre|marketplace)$"]["name"](@BBOX@);
+ nwr["leisure"~"^(park|garden|sports_centre|fitness_centre|swimming_pool|playground)$"]["name"](@BBOX@);
+ nwr["tourism"~"^(museum|gallery|attraction|viewpoint|zoo|theme_park)$"]["name"](@BBOX@);
+ nwr["shop"~"^(mall|supermarket|department_store|books)$"]["name"](@BBOX@);
 );
-out center;''';
+out center;'''.replaceAll('@BBOX@',bbox);
   static List<Map<String,dynamic>> parse(String raw){
     final root=jsonDecode(raw) as Map;
     if(root['remark']!=null||root['elements'] is! List)throw const FormatException('Неполный ответ OSM');
