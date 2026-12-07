@@ -13,6 +13,7 @@ import 'catalog_service.dart';
 import 'map_groups.dart';
 import 'personal_service.dart';
 import 'personal_files.dart';
+import 'gallery_album.dart';
 import 'backup_screen.dart';
 import 'package:image_picker/image_picker.dart';
 import 'catalog.dart';
@@ -235,7 +236,7 @@ class _CityWayState extends State<CityWay> {
     var text=existing?['body']?.toString()??'';
     String? place=existing?['place']?.toString()??initialPlace?.id;
     var date=DateTime.tryParse(existing?['date']?.toString()??'')??DateTime.now();
-    String? image=existing?['photo'] as String?;
+    final images=GalleryAlbum.photos(existing??{}).toList();
     final result=await showDialog<Map<String,dynamic>>(context:c,builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh)=>AlertDialog(
       title:Text(existing==null?'Новое впечатление':'Редактировать запись'),
       content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
@@ -245,16 +246,19 @@ class _CityWayState extends State<CityWay> {
         },icon:const Icon(Icons.place_outlined),label:Text(place==null?'Выбрать место':find(place!)?.name??'Выбрать другое место')),
         ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.calendar_today_outlined),title:Text(date.toIso8601String().split('T').first),onTap:()async{final selected=await showDatePicker(context:ctx,initialDate:date,firstDate:DateTime(1900),lastDate:DateTime.now().add(const Duration(days:1)));if(selected!=null&&ctx.mounted)refresh(()=>date=selected);}),
         TextFormField(initialValue:text,onChanged:(v)=>text=v,maxLength:500,maxLines:4,decoration:const InputDecoration(hintText:'Что вам понравилось?')),
-        if(image!=null)...[Image.memory(base64Decode(image!),height:100),TextButton(onPressed:()=>refresh((){image=null;}),child:const Text('Убрать фото'))],
-        OutlinedButton.icon(onPressed:()async{final x=await pickPhoto(ctx);if(x!=null&&ctx.mounted)refresh(()=>image=x);},icon:const Icon(Icons.image_outlined),label:const Text('Выбрать фото'))
+        if(images.isNotEmpty)SizedBox(height:108,child:ListView.separated(scrollDirection:Axis.horizontal,itemCount:images.length,separatorBuilder:(_,__)=>const SizedBox(width:8),itemBuilder:(context,i)=>Stack(children:[
+          ClipRRect(borderRadius:BorderRadius.circular(10),child:GalleryPhoto(data:images[i],width:92,height:100,fit:BoxFit.cover,thumbnail:true)),
+          Positioned(top:0,right:0,child:IconButton.filled(tooltip:'Удалить фото',onPressed:()=>refresh(()=>images.removeAt(i)),icon:const Icon(Icons.close,size:18))),
+        ]))),
+        OutlinedButton.icon(onPressed:images.length>=GalleryAlbum.maxPhotos?null:()async{final x=await pickPhoto(ctx);if(x!=null&&ctx.mounted)refresh((){if(images.length<GalleryAlbum.maxPhotos&&!images.contains(x))images.add(x);});},icon:const Icon(Icons.image_outlined),label:Text('Добавить фото (${images.length}/${GalleryAlbum.maxPhotos})'))
       ])),
       actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Отмена')),FilledButton(onPressed:(){
-        if(place==null||(text.trim().isEmpty&&image==null)){notify(ctx,'Выберите место и добавьте заметку или фото');return;}
-        Navigator.pop(ctx,{...?existing,'author':existing?['author']??name,'place':place,'body':text.trim(),'photo':image,'date':date.toIso8601String(),if(existing!=null)'edited':DateTime.now().toIso8601String()});
+        if(place==null||(text.trim().isEmpty&&images.isEmpty)){notify(ctx,'Выберите место и добавьте заметку или фото');return;}
+        Navigator.pop(ctx,{...?existing,'author':existing?['author']??name,'place':place,'body':text.trim(),...GalleryAlbum.fields(images),'date':date.toIso8601String(),if(existing!=null)'edited':DateTime.now().toIso8601String()});
       },child:const Text('Сохранить'))],
     )));
     if(result!=null&&mounted)change((){if(existing==null){posts.insert(0,result);}else{final index=posts.indexOf(existing);if(index>=0)posts[index]=result;}
-      final id=result['place'] as String;if(visited.add(id))visitDates[id]=result['date'].toString();});
+      final id=result['place'] as String;visited.add(id);final saved=visitDates[id];final recorded=result['date'].toString();if(saved==null||recorded.compareTo(saved)>0)visitDates[id]=recorded;});
   }
   Future<void> saveRoute(BuildContext c,{Map<String,dynamic>? existing}) async {
     var value=existing?['name']?.toString()??'Прогулка по Алматы';
@@ -686,25 +690,27 @@ class _CityWayState extends State<CityWay> {
     final q=galleryQuery.trim().toLowerCase();
     final list=posts.where((p){
       final place=find(p['place'].toString());
-      return (!galleryPhotosOnly||p['photo'] is String)&&
+      return (!galleryPhotosOnly||GalleryAlbum.photos(p).isNotEmpty)&&
         (q.isEmpty||'${place?.name??''} ${place?.category??''} ${p['body']??''} ${p['date']??''}'.toLowerCase().contains(q));
     }).toList();
     list.sort((a,b)=>(b['date']??'').toString().compareTo((a['date']??'').toString()));
     return list;
   }
   Widget galleryImage(BuildContext c,Map<String,dynamic> p,{double height=140}){
-    if(p['photo'] is String){
-      try{return Image.memory(base64Decode(p['photo'] as String),height:height,width:double.infinity,fit:BoxFit.cover,cacheWidth:600,errorBuilder:(_,__,___)=>const Center(child:Icon(Icons.broken_image_outlined)));}
+    final images=GalleryAlbum.photos(p);
+    if(images.isNotEmpty){
+      try{return Image.memory(base64Decode(images.first),height:height,width:double.infinity,fit:BoxFit.cover,cacheWidth:600,errorBuilder:(_,__,___)=>const Center(child:Icon(Icons.broken_image_outlined)));}
       catch(_){return const Center(child:Icon(Icons.broken_image_outlined));}
     }
     return Container(height:height,color:colors(c).surfaceContainerHighest,child:Center(child:Icon(Icons.notes_outlined,size:38,color:colors(c).primary)));
   }
   void galleryDetail(BuildContext c,Map<String,dynamic> p){
     final place=find(p['place'].toString());
+    final images=GalleryAlbum.photos(p);
     Navigator.of(c).push(MaterialPageRoute<void>(builder:(ctx)=>Scaffold(
       appBar:AppBar(title:Text(place==null?'Моё впечатление':displayName(place))),
       body:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:560),child:ListView(padding:const EdgeInsets.all(16),children:[
-        if(p['photo'] is String)ClipRRect(borderRadius:BorderRadius.circular(20),child:Image.memory(base64Decode(p['photo'] as String),fit:BoxFit.contain,errorBuilder:(_,__,___)=>const Icon(Icons.broken_image_outlined))),
+        if(images.isNotEmpty)GalleryPhotoStrip(images:images),
         gap(),muted(ctx,p['date']?.toString().split('T').first??'Дата не указана'),gap(8),Text(p['body'].toString(),style:const TextStyle(fontSize:16,height:1.5)),gap(20),
         if(place!=null)OutlinedButton.icon(onPressed:()=>detail(ctx,place),icon:const Icon(Icons.place_outlined),label:const Text('Открыть место')),
         OutlinedButton.icon(onPressed:()async{Navigator.pop(ctx);await postDialog(c,existing:p);},icon:const Icon(Icons.edit_outlined),label:const Text('Редактировать')),
@@ -724,7 +730,7 @@ class _CityWayState extends State<CityWay> {
           const SizedBox(width:8),
           Expanded(child:panel(c,stat(c,'${posts.map((p)=>p['place']).toSet().length}','Места'),padding:const EdgeInsets.all(8),radius:16)),
           const SizedBox(width:8),
-          Expanded(child:panel(c,stat(c,'${posts.where((p)=>p['photo'] is String).length}','Фото'),padding:const EdgeInsets.all(8),radius:16)),
+          Expanded(child:panel(c,stat(c,'${posts.fold<int>(0,(count,p)=>count+GalleryAlbum.photos(p).length)}','Фото'),padding:const EdgeInsets.all(8),radius:16)),
         ]),gap(12),
         TextField(onChanged:(v)=>setState(()=>galleryQuery=v),decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Место, заметка или дата')),
         gap(8),Row(children:[Expanded(child:FilterChip(label:const Text('Только фото'),selected:galleryPhotosOnly,onSelected:(v)=>setState(()=>galleryPhotosOnly=v))),IconButton(tooltip:'Сетка',onPressed:()=>setState(()=>feedSection=0),icon:Icon(Icons.grid_view,color:feedSection==0?colors(c).primary:null)),IconButton(tooltip:'Список',onPressed:()=>setState(()=>feedSection=1),icon:Icon(Icons.view_agenda_outlined,color:feedSection==1?colors(c).primary:null))]),

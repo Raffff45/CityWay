@@ -5,3 +5,6 @@ Import runs via GitHub Actions and creates a catalog artifact; successful runs a
 
 ## 0.9.1
 The initial bundled catalog import completed just 1/13 Overpass sectors. The GitHub import now uses a Geofabrik Kazakhstan OSM PBF extract, cropped to the Almaty area using osmium-tool. Named nodes and ways are converted to the existing importer format; legacy relation records are retained. The workflow tests the generated catalog and builds an APK with it. The device's manual update uses two documented Overpass endpoints sequentially with backoff and progress. Search results are cached by filter/data revision/GPS; distance and rating sort keys are computed once per place, and the photo gallery is a lazy scrollable grid/list. No guarantee of exactly 10,000 distinct source places until import succeeds. Source: https://download.geofabrik.de/asia/kazakhstan.html and https://www.openstreetmap.org/copyright.
+
+## 0.9.2
+Personal gallery supports up to six user photos per entry, individual removal, horizontal previews, fullscreen paging and pinch-to-zoom. Legacy single-photo entries remain readable and backups accept both forms. The latest recorded visit date is retained for places with multiple memories. No public sharing or hosting is required.

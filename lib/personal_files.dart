@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'local_store.dart';
 import 'guide_service.dart';
+import 'gallery_album.dart';
 
 class PersonalFiles{
   static Future<Directory> _directory(String name)async{
@@ -53,6 +54,11 @@ class PersonalFiles{
         if(k=='savedRoutes'&&(v['name'] is! String||v['stops'] is! List||(v['stops'] as List).any((x)=>x is! String)))throw const FormatException('Некорректный маршрут');
         if(k=='osm'&&(v['id'] is! String||v['name'] is! String||v['category'] is! String||v['lat'] is! num||v['lon'] is! num||!((v['lat'] as num).isFinite)||!((v['lon'] as num).isFinite)||(v['lat'] as num).abs()>90||(v['lon'] as num).abs()>180))throw const FormatException('Некорректное место');
         if(k=='posts'||k=='reviews')_validatePhoto(v['photo']);
+        if(k=='posts'&&v.containsKey('photos')){
+          final photos=v['photos'];
+          if(photos is! List||photos.length>GalleryAlbum.maxPhotos||photos.any((p)=>p is! String||p.isEmpty))throw const FormatException('Некорректный фотоальбом');
+          for(final photo in photos){_validatePhoto(photo);}
+        }
       }
     }
     _validatePhoto(data['avatar']);
