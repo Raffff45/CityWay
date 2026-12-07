@@ -1132,9 +1132,10 @@ class _CityWayState extends State<CityWay> {
     try{return GuideConfig.fromJson(Map<String,dynamic>.from(jsonDecode(prefs.getString('guide_config')??'{}') as Map));}catch(_){return const GuideConfig();}
   }
   Future<void> openGuide(BuildContext c) async {
-    final selection=await Navigator.of(c).push<GuideSelection>(MaterialPageRoute(builder:(_)=>GuideScreen(
-      catalog:places.map((p)=>GuideOption(p.id,displayName(p),p.category,p.point,favorite:favorites.contains(p.id),visited:visited.contains(p.id))).toList(),
-      origin:gps??center,hasGps:gps!=null,initialInterests:(prefs.getStringList('guide_interests')??[]).toSet(),initialConfig:readGuideConfig())));
+    final selection=await Navigator.of(c).push<GuideSelection>(CityDetailRoute<GuideSelection>(reduced:MediaQuery.disableAnimationsOf(c),builder:(_)=>GuideScreen(
+      catalog:places.map((p)=>GuideOption(p.id,displayName(p),p.category,p.point,favorite:favorites.contains(p.id),visited:visited.contains(p.id),
+        landmark:cityStamps.any((stamp)=>stamp.id==p.id),description:p.description,address:p.address)).toList(),
+      origin:gps??center,hasGps:gps!=null,initialInterests:(prefs.getStringList('guide_interests')??[]).toSet(),initialConfig:readGuideConfig(),traveler:name)));
     if(selection==null||!mounted)return;
     if(stops.isNotEmpty&&c.mounted){final ok=await showDialog<bool>(context:c,builder:(ctx)=>AlertDialog(title:const Text('Заменить черновик?'),content:const Text('Сохранённые путеводители останутся.'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Отмена')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Заменить'))]));if(ok!=true||!mounted)return;}
     change((){stops=selection.plan.stops.map((p)=>p.id).toList();mode=RouteService.personalMode(selection.mode.name);tripDate=selection.config.tripDate;invalidate();tab=3;});
