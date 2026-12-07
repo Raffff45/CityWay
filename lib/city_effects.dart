@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
+import 'city_logo.dart';
 
 Duration cityDuration(BuildContext context, int ms) =>
     MediaQuery.disableAnimationsOf(context)
@@ -201,7 +202,7 @@ class CitySplash extends StatelessWidget {
                     borderRadius: BorderRadius.circular(27),
                     boxShadow: [BoxShadow(color:c.primary.withValues(alpha:.25),
                       blurRadius: 26,offset: const Offset(0,10))]),
-                  child: Icon(Icons.explore_rounded,size:54,color:c.onPrimary)),
+                  child: const CityLogo(size:86)),
                 const SizedBox(height:18),
                 Text('CityWay',style:TextStyle(fontSize:36,fontWeight:FontWeight.w900,
                   color:c.onSurface,letterSpacing:-1.3)),
