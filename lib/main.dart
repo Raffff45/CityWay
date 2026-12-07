@@ -14,6 +14,8 @@ import 'map_groups.dart';
 import 'personal_service.dart';
 import 'personal_files.dart';
 import 'backup_screen.dart';
+import 'community_screen.dart';
+import 'community_api.dart';
 import 'package:image_picker/image_picker.dart';
 import 'catalog.dart';
 import 'route_service.dart';
@@ -53,6 +55,7 @@ class _CityWayState extends State<CityWay> {
   int tab=0; int profileSection=0; int feedSection=1; bool highRating=false; bool dark=false; late bool onboarded; late String name;
   late List<Place> places; late Set<String> favorites, visited; late List<String> stops;
   late Map<String,Place> placeIndex;
+  final community=CommunityApi();
   final bundledIds=initialCatalog.map((p)=>p['id']).toSet();
   Map<String,String> visitDates={};
   String? tripDate;
@@ -69,7 +72,7 @@ class _CityWayState extends State<CityWay> {
   List<Map<String,dynamic>> readMaps(String key){try{return (jsonDecode(prefs.getString(key)??'[]') as List).map((x)=>Map<String,dynamic>.from(x as Map)).toList();}catch(_){return [];}}
   @override void initState(){super.initState();readLocal();CityFonts.load().then((ready){if(ready&&mounted)setState((){});});}
   void readLocal(){onboarded=prefs.getBool('onboarded')??false;name=prefs.getString('name')??'Путешественник';dark=prefs.getBool('dark')??false;photo=prefs.getString('avatar');mode=RouteMode.values.firstWhere((m)=>m.name==prefs.getString('mode'),orElse:()=>RouteMode.walking);places=<String,Place>{for(final p in readMaps('osm').map(Place.new)) p.id:p,for(final p in initialCatalog.map(Place.new)) p.id:p}.values.toList();placeIndex={for(final p in places)p.id:p};tripDate=GuideConfig.validDate(prefs.getString('trip_date'));try{visitDates=Map<String,String>.from(jsonDecode(prefs.getString('visit_dates')??'{}') as Map);}catch(_){visitDates={};}favorites=(prefs.getStringList('favorites')??[]).toSet();visited=(prefs.getStringList('visited')??[]).toSet();stops=prefs.getStringList('stops')??[];posts=readMaps('posts');reviews=readMaps('reviews');savedRoutes=readMaps('savedRoutes');}
-  @override void dispose(){search.dispose();mapSearch.dispose();mapController.dispose();super.dispose();}
+  @override void dispose(){search.dispose();mapSearch.dispose();mapController.dispose();community.close();super.dispose();}
   void persist(){
     try {
       prefs.save({'name':name,'dark':dark,'onboarded':onboarded,'favorites':favorites.toList(),
@@ -611,7 +614,7 @@ class _CityWayState extends State<CityWay> {
           gap(12),muted(ctx,'Тематические ИИ-иллюстрации, не фото заведения'),gap(10),Row(children:[Expanded(child:title(displayName(p),size:28)),if(gps!=null)Text(distanceText(p),style:CityFonts.mono(fontSize:13,fontWeight:FontWeight.w600,color:colors(ctx).primary))]),gap(6),Text(p.category,style:TextStyle(color:colors(ctx).primary,fontWeight:FontWeight.w700)),gap(8),Text(p.description,style:TextStyle(color:colors(ctx).onSurfaceVariant,fontSize:14,height:1.43)),gap(12),
           panel(ctx,Column(children:[infoRow(ctx,Icons.location_on_outlined,'Адрес',p.address.isEmpty?'Не указан в каталоге':p.address),Align(alignment:Alignment.centerLeft,child:TextButton.icon(onPressed:()=>copyPlaceAddress(ctx,p),icon:const Icon(Icons.copy,size:17),label:Text(p.address.isEmpty?'Скопировать координаты':'Скопировать адрес'))),const Divider(height:24),infoRow(ctx,Icons.schedule,'График работы',p.hours.isEmpty?'Не указан':p.hours),if(p.data['cuisine']?.toString().isNotEmpty==true)...[const Divider(height:24),infoRow(ctx,Icons.restaurant_menu,'Кухня',p.data['cuisine'].toString())]]),radius:16),gap(12),
           Row(children:[Expanded(child:FilledButton.icon(onPressed:(){Navigator.pop(ctx);chooseDirections(c,p);},icon:const Icon(Icons.directions,size:18),label:const Text('Построить маршрут'))),const SizedBox(width:8),OutlinedButton(onPressed:(){change((){if(!stops.contains(p.id)){stops.add(p.id);invalidate();}});Navigator.pop(ctx);setState(()=>tab=3);},child:const Text('В прогулку'))]),gap(8),
-          Row(children:[Expanded(child:OutlinedButton.icon(onPressed:(){toggleVisited(p);refresh((){});},icon:Icon(visited.contains(p.id)?Icons.check_circle:Icons.check_circle_outline,size:18),label:Text(visited.contains(p.id)?'Посещено':'Посетил'))),const SizedBox(width:8),Expanded(child:OutlinedButton.icon(onPressed:(){Navigator.pop(ctx);focusPlace(p);},icon:const Icon(Icons.map_outlined,size:18),label:const Text('На карте')))]),gap(24),title('Отзывы и рейтинг',size:22),gap(12),
+          Row(children:[Expanded(child:OutlinedButton.icon(onPressed:(){toggleVisited(p);refresh((){});},icon:Icon(visited.contains(p.id)?Icons.check_circle:Icons.check_circle_outline,size:18),label:Text(visited.contains(p.id)?'Посещено':'Посетил'))),const SizedBox(width:8),Expanded(child:OutlinedButton.icon(onPressed:(){Navigator.pop(ctx);focusPlace(p);},icon:const Icon(Icons.map_outlined,size:18),label:const Text('На карте')))]),gap(24),title('Отзывы и рейтинг',size:22),gap(8),OutlinedButton.icon(onPressed:()=>openCommunity(ctx,place:p),icon:const Icon(Icons.public),label:const Text('Общие отзывы и рейтинг')),gap(12),
           panel(ctx,Row(children:[Container(width:90,padding:const EdgeInsets.symmetric(vertical:16),decoration:BoxDecoration(color:const Color(0xffffeee0),borderRadius:BorderRadius.circular(16)),child:Column(children:[const Icon(Icons.star_rounded,color:Color(0xff934b00)),Text(rating(p)?.toStringAsFixed(1)??'—',style:CityFonts.mono(fontSize:26,fontWeight:FontWeight.w600,color:ink)),const Text('/ 5.0',style:TextStyle(fontSize:12,color:ink))])),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Ваша оценка',style:TextStyle(fontWeight:FontWeight.w700)),muted(ctx,'Нажмите, чтобы оценить место'),gap(6),Wrap(spacing:2,children:[for(int i=1;i<=5;i++)InkWell(onTap:()async{await reviewDialog(ctx,p,initialRating:i);if(ctx.mounted)refresh((){});},child:Icon(i<=(rating(p)??0)?Icons.star:Icons.star_border,color:cityAmber,size:25))])]))])),gap(12),
           for(final r in reviews.where((r)=>r['place']==p.id))Padding(padding:const EdgeInsets.only(bottom:12),child:personalReviewCard(ctx,r,onChanged:()=>refresh((){}))),
           if(reviews.where((r)=>r['place']==p.id).isEmpty)...[
@@ -660,7 +663,8 @@ class _CityWayState extends State<CityWay> {
     ]),radius:18);
   }
   Widget infoRow(BuildContext c,IconData icon,String label,String value)=>Row(crossAxisAlignment:CrossAxisAlignment.start,children:[Icon(icon,color:colors(c).primary,size:21),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[muted(c,label),gap(3),Text(value,style:const TextStyle(fontWeight:FontWeight.w700))]))]);
-  Widget feed(BuildContext c)=>page(c,[Row(children:[Expanded(child:title('Лента впечатлений')),FilledButton.icon(style:FilledButton.styleFrom(backgroundColor:cityAmber,foregroundColor:ink,minimumSize:const Size(0,30),padding:const EdgeInsets.symmetric(horizontal:12,vertical:5),tapTargetSize:MaterialTapTargetSize.shrinkWrap),onPressed:()=>postDialog(c),icon:const Icon(Icons.add,size:16),label:const Text('Запись'))]),gap(12),horizontalChips([for(int i=0;i<3;i++)CityChip(label:['Для вас','Мой дневник','Маршруты'][i],selected:feedSection==i,onTap:()=>setState(()=>feedSection=i))]),gap(16),
+  void openCommunity(BuildContext c,{Place? place})=>Navigator.of(c).push(MaterialPageRoute<void>(builder:(_)=>CommunityScreen(api:community,places:places.map((p)=>CommunityPlace(p.id,displayName(p))).toList(),selectedPlace:place==null?null:CommunityPlace(place.id,displayName(place)))));
+  Widget feed(BuildContext c)=>page(c,[Row(children:[Expanded(child:title('Лента впечатлений')),FilledButton.icon(style:FilledButton.styleFrom(backgroundColor:cityAmber,foregroundColor:ink,minimumSize:const Size(0,30),padding:const EdgeInsets.symmetric(horizontal:12,vertical:5),tapTargetSize:MaterialTapTargetSize.shrinkWrap),onPressed:()=>postDialog(c),icon:const Icon(Icons.add,size:16),label:const Text('Запись'))]),gap(12),FilledButton.tonalIcon(onPressed:()=>openCommunity(c),icon:const Icon(Icons.people_outline),label:const Text('Сообщество CityWay')),gap(12),horizontalChips([for(int i=0;i<3;i++)CityChip(label:['Для вас','Мой дневник','Маршруты'][i],selected:feedSection==i,onTap:()=>setState(()=>feedSection=i))]),gap(16),
     if(feedSection==2)...[if(savedRoutes.isEmpty)panel(c,const Text('Сохранённые прогулки появятся здесь.')),for(final r in savedRoutes)Padding(padding:const EdgeInsets.only(bottom:12),child:routeCard(c,r))]else ...[
       if(feedSection==0)...[muted(c,'Демо-идеи · вымышленные профили и ИИ-изображения'),gap(8),
         samplePost(c,'Алихан · демо','Кок-Тобе','Идея: встретить закат над городом.','kok',find('kok_tobe_tower'),'avatar_man'),gap(12),
