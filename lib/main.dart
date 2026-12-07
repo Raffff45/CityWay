@@ -351,7 +351,9 @@ class _CityWayState extends State<CityWay> {
   }
   Future<String?> pickPhoto(BuildContext c) async {try{final f=await ImagePicker().pickImage(source:ImageSource.gallery,maxWidth:900,maxHeight:900,imageQuality:70);if(f==null)return null;final b=await f.readAsBytes();if(b.length>1200000){if(c.mounted)notify(c,'Выберите фото меньше 1,2 МБ');return null;}return base64Encode(b);}catch(e){if(c.mounted)notify(c,'Не удалось открыть фото');return null;}}
   Widget welcome(BuildContext c)=>CityOnboarding(
-    returning:onboarded,profileName:name,placeCount:places.length,
+    returning:onboarded,profileName:name,placeCount:places.length,initialDark:dark,
+    pickAvatar:pickPhoto,
+    onAppearance:(newAvatar,newDark){photo=newAvatar;dark=newDark;},
     initialInterests:(prefs.getStringList('guide_interests')??[]).toSet(),
     onFinish:(newName,interests){
       if(onboarded){setState(()=>entryComplete=true);return;}
