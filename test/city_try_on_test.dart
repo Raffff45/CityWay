@@ -17,7 +17,7 @@ void main() {
         expect(premium.colorScheme.primary,isNot(standard.colorScheme.primary));
         colors.add(premium.scaffoldBackgroundColor);
       }
-      expect(colors.length,3);
+      expect(colors.length,cityRewards.where((r)=>r.kind=='theme').length);
     }
   });
 
