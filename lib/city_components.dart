@@ -243,9 +243,12 @@ class _CityGalleryState extends State<CityGallery> {
           for (int i = 0; i < widget.keys.length; i++) ...[
             if (i > 0) const SizedBox(width: 8),
             Expanded(child: Semantics(
+              key: ValueKey('city-gallery-thumbnail-$i'),
+              container: true, excludeSemantics: true,
               button: true, selected: i == index,
               label: 'Иллюстрация ${i + 1}',
-              child: InkWell(onTap: () => _select(i),
+              onTap: () => _select(i),
+              child: InkWell(onTap: () => _select(i), excludeFromSemantics: true,
                 borderRadius: BorderRadius.circular(12),
                 child: AnimatedContainer(
                   duration: duration, padding: const EdgeInsets.all(2),
