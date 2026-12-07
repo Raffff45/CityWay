@@ -3,6 +3,7 @@ import 'city_passport.dart';
 import 'city_wallet.dart';
 import 'city_shop.dart';
 import 'city_effects.dart';
+import 'city_fonts.dart';
 
 class CityPassportScreen extends StatefulWidget {
   const CityPassportScreen({super.key,required this.wallet,required this.name,
@@ -48,7 +49,7 @@ class _CityPassportScreenState extends State<CityPassportScreen>{
     return Scaffold(appBar:AppBar(title:const Text('Паспорт путешественника')),
       body:SafeArea(child:Center(child:ConstrainedBox(
         constraints:const BoxConstraints(maxWidth:560),
-        child:ListView(padding:const EdgeInsets.all(16),children:[
+        child:ListView(padding:const EdgeInsets.all(20),children:[
           CityReveal(child:Container(padding:const EdgeInsets.all(22),
             decoration:BoxDecoration(borderRadius:BorderRadius.circular(26),
               gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,
@@ -60,14 +61,15 @@ class _CityPassportScreenState extends State<CityPassportScreen>{
                   style:TextStyle(color:Color(0xffffd990),fontSize:12,letterSpacing:2,fontWeight:FontWeight.w800))),
                 const Icon(Icons.explore_outlined,color:Color(0xffffd990))]),
               const SizedBox(height:22),
-              const Text('ПАСПОРТ',style:TextStyle(color:Colors.white,fontSize:32,fontWeight:FontWeight.w900,letterSpacing:1.3)),
-              const Text('путешественника',style:TextStyle(color:Colors.white70,fontSize:18)),
+              Text('Цифровой паспорт',style:CityFonts.editorial(fontSize:30,color:const Color(0xffffd990),height:1.15)),
+              const Text('КОЛЛЕКЦИЯ ОТКРЫТИЙ',style:TextStyle(color:Colors.white70,fontSize:11,letterSpacing:1.8,fontWeight:FontWeight.w700)),
               const SizedBox(height:18),
-              Text(widget.name,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontSize:22,fontWeight:FontWeight.w700)),
+              const Text('Владелец паспорта',style:TextStyle(color:Colors.white70,fontSize:11)),
+              const SizedBox(height:4),Text(widget.name,maxLines:2,overflow:TextOverflow.ellipsis,style:CityFonts.editorial(fontSize:24,color:Colors.white)),
               const SizedBox(height:12),
               LinearProgressIndicator(value:earned/cityStamps.length,backgroundColor:Colors.white24,color:const Color(0xffffd990),minHeight:7),
               const SizedBox(height:8),
-              Text('$earned из ${cityStamps.length} штампов',style:const TextStyle(color:Colors.white70)),
+              Row(children:[Expanded(child:Text('$earned из ${cityStamps.length} штампов',style:const TextStyle(color:Colors.white70))),Text('${(earned/cityStamps.length*100).round()}%',style:CityFonts.mono(fontSize:15,color:const Color(0xffffd990)))]),
             ]))),
           const SizedBox(height:16),
           Text('Собирай коллекции',style:TextStyle(fontSize:24,fontWeight:FontWeight.w800,color:c.onSurface)),
@@ -79,8 +81,7 @@ class _CityPassportScreenState extends State<CityPassportScreen>{
           for(final collection in passportCollections)...[
             collectionHeader(c,collection),
             const SizedBox(height:8),
-            for(final stamp in collection.stamps.where((s)=>!earnedOnly||stampEarned(s,claims)))
-              Padding(padding:const EdgeInsets.only(bottom:8),child:CityStagger(index:cityStamps.indexOf(stamp),child:stampCard(c,stamp))),
+            stampGrid(c,collection.stamps.where((s)=>!earnedOnly||stampEarned(s,claims)).toList()),
             if(earnedOnly&&collection.progress(claims)==0)
               const Padding(padding:EdgeInsets.all(10),child:Text('Штампов пока нет.')),
             const SizedBox(height:18),
@@ -110,28 +111,37 @@ class _CityPassportScreenState extends State<CityPassportScreen>{
       ]));
   }
 
+  Widget stampGrid(ColorScheme c,List<CityStamp> stamps)=>LayoutBuilder(builder:(context,box){
+    final columns=box.maxWidth>=310&&MediaQuery.textScalerOf(context).scale(14)<=18?2:1;
+    final width=(box.maxWidth-(columns-1)*10)/columns;
+    return Wrap(spacing:10,runSpacing:10,children:[
+      for(final stamp in stamps)SizedBox(key:ValueKey(stamp.id),width:width,
+        child:CityStagger(index:cityStamps.indexOf(stamp),child:stampCard(c,stamp))),
+    ]);
+  });
+
   Widget stampCard(ColorScheme c,CityStamp stamp){
     final unlocked=stampEarned(stamp,claims);
     final paid=claims.contains(stampRewardId(stamp));
     final tint=unlocked?rarityColor(stamp,c):c.outline;
-    return Card(child:Padding(padding:const EdgeInsets.all(12),child:Row(children:[
-      Container(width:72,height:72,decoration:BoxDecoration(shape:BoxShape.circle,
-        color:tint.withValues(alpha:.10),border:Border.all(color:tint,width:2)),
-        child:Padding(padding:const EdgeInsets.all(5),child:DecoratedBox(
-          decoration:BoxDecoration(shape:BoxShape.circle,border:Border.all(color:tint.withValues(alpha:.6))),
-          child:unlocked?CityStampMotion(child:Icon(symbol(stamp),color:tint,size:31)):Icon(Icons.lock_outline,color:tint,size:31)))),
-      const SizedBox(width:12),
-      Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Text(stamp.name,style:const TextStyle(fontWeight:FontWeight.w800,fontSize:15)),
-        const SizedBox(height:4),
-        Text('${stamp.rarity} · +${stamp.coins} монет',style:TextStyle(color:tint,fontSize:12,fontWeight:FontWeight.w700)),
-        const SizedBox(height:6),
-        Wrap(spacing:6,runSpacing:2,children:[
-          TextButton(onPressed:()=>Navigator.pop(context,stamp.id),child:const Text('Открыть место')),
-          if(unlocked&&!paid)FilledButton.tonal(onPressed:()=>claim(stampRewardId(stamp),stamp.coins,stamp.name),child:const Text('Забрать'))
-          else if(paid)Text('Получено',style:TextStyle(color:c.onSurfaceVariant,fontSize:12)),
+    return Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(
+      color:c.surfaceContainerLow,borderRadius:BorderRadius.circular(22),
+      border:Border.all(color:tint.withValues(alpha:unlocked ? .65 : .25))),
+      child:Column(children:[
+        Container(width:80,height:80,decoration:BoxDecoration(shape:BoxShape.circle,
+          color:tint.withValues(alpha:.10),border:Border.all(color:tint,width:2)),
+          child:Padding(padding:const EdgeInsets.all(5),child:DecoratedBox(
+            decoration:BoxDecoration(shape:BoxShape.circle,border:Border.all(color:tint.withValues(alpha:.6))),
+            child:unlocked?CityStampMotion(child:Icon(symbol(stamp),color:tint,size:34)):Icon(Icons.lock_outline,color:tint,size:29)))),
+        const SizedBox(height:8),Text(unlocked?stamp.rarity:'Закрыт',style:TextStyle(color:tint,fontSize:11,fontWeight:FontWeight.w800)),
+        const SizedBox(height:5),Text(stamp.name,textAlign:TextAlign.center,style:const TextStyle(fontWeight:FontWeight.w800,fontSize:15)),
+        const SizedBox(height:7),Row(mainAxisAlignment:MainAxisAlignment.center,children:[
+          const CityCoin(size:17),const SizedBox(width:5),Text('+${stamp.coins}',style:CityFonts.mono(fontSize:13,color:c.onSurfaceVariant)),
         ]),
-      ])),
-    ])));
+        const SizedBox(height:7),
+        if(unlocked&&!paid)SizedBox(width:double.infinity,child:FilledButton.tonal(onPressed:()=>claim(stampRewardId(stamp),stamp.coins,stamp.name),child:const Text('Забрать')))
+        else if(paid)Text('Получено',style:TextStyle(color:c.onSurfaceVariant,fontSize:12)),
+        TextButton(onPressed:()=>Navigator.pop(context,stamp.id),child:const Text('Открыть место')),
+      ]));
   }
 }
