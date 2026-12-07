@@ -95,6 +95,14 @@ class LocalStore {
     }
   }
 
+  static const backupKeys=[...keys,'mode','guide_config','trip_date','visit_dates'];
+  Map<String,Object?> snapshot()=>{for(final k in backupKeys)k:_read(k)};
+  void restoreSnapshot(Map<String,Object?> values){
+    // All keys are explicitly whitelisted, including null settings. No SQL
+    // or arbitrary settings supplied by the backup can be executed.
+    if(!backupKeys.every(values.containsKey))throw const FormatException('Неполная резервная копия');
+    _write({for(final k in backupKeys)k:values[k]});
+  }
   void save(Map<String, Object?> values) => _write(values);
   void setStringList(String key, List<String> value) => _write({key: value});
   void setBool(String key, bool value) => _write({key: value});

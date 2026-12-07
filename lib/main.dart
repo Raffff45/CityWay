@@ -11,6 +11,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'catalog_service.dart';
 import 'map_groups.dart';
+import 'personal_service.dart';
+import 'personal_files.dart';
+import 'backup_screen.dart';
 import 'package:image_picker/image_picker.dart';
 import 'catalog.dart';
 import 'route_service.dart';
@@ -64,7 +67,8 @@ class _CityWayState extends State<CityWay> {
   final mapController=MapController(); final search=TextEditingController();
   LocalStore get prefs=>widget.prefs;
   List<Map<String,dynamic>> readMaps(String key){try{return (jsonDecode(prefs.getString(key)??'[]') as List).map((x)=>Map<String,dynamic>.from(x as Map)).toList();}catch(_){return [];}}
-  @override void initState(){super.initState();onboarded=prefs.getBool('onboarded')??false;name=prefs.getString('name')??'Путешественник';dark=prefs.getBool('dark')??false;photo=prefs.getString('avatar');mode=RouteMode.values.firstWhere((m)=>m.name==prefs.getString('mode'),orElse:()=>RouteMode.walking);places=<String,Place>{for(final p in readMaps('osm').map(Place.new)) p.id:p,for(final p in initialCatalog.map(Place.new)) p.id:p}.values.toList();placeIndex={for(final p in places)p.id:p};tripDate=GuideConfig.validDate(prefs.getString('trip_date'));try{visitDates=Map<String,String>.from(jsonDecode(prefs.getString('visit_dates')??'{}') as Map);}catch(_){visitDates={};}favorites=(prefs.getStringList('favorites')??[]).toSet();visited=(prefs.getStringList('visited')??[]).toSet();stops=prefs.getStringList('stops')??[];posts=readMaps('posts');reviews=readMaps('reviews');savedRoutes=readMaps('savedRoutes');CityFonts.load().then((ready){if(ready&&mounted)setState((){});});}
+  @override void initState(){super.initState();readLocal();CityFonts.load().then((ready){if(ready&&mounted)setState((){});});}
+  void readLocal(){onboarded=prefs.getBool('onboarded')??false;name=prefs.getString('name')??'Путешественник';dark=prefs.getBool('dark')??false;photo=prefs.getString('avatar');mode=RouteMode.values.firstWhere((m)=>m.name==prefs.getString('mode'),orElse:()=>RouteMode.walking);places=<String,Place>{for(final p in readMaps('osm').map(Place.new)) p.id:p,for(final p in initialCatalog.map(Place.new)) p.id:p}.values.toList();placeIndex={for(final p in places)p.id:p};tripDate=GuideConfig.validDate(prefs.getString('trip_date'));try{visitDates=Map<String,String>.from(jsonDecode(prefs.getString('visit_dates')??'{}') as Map);}catch(_){visitDates={};}favorites=(prefs.getStringList('favorites')??[]).toSet();visited=(prefs.getStringList('visited')??[]).toSet();stops=prefs.getStringList('stops')??[];posts=readMaps('posts');reviews=readMaps('reviews');savedRoutes=readMaps('savedRoutes');}
   @override void dispose(){search.dispose();mapSearch.dispose();mapController.dispose();super.dispose();}
   void persist(){
     try {
@@ -343,6 +347,63 @@ class _CityWayState extends State<CityWay> {
   String distanceText(Place p)=>gps==null?'GPS не включён':distance(p)<1?'${(distance(p)*1000).round()} м':'${distance(p).toStringAsFixed(1)} км';
   String displayName(Place p)=>p.id=='osm/node/5247289512'?'Nedelka Coffee':p.id=='kok_tobe_tower'?'Кок-Тобе':p.name;
   String? get featuredId=>selectedPlaceId??'kok_tobe_tower';
+  List<PersonalSuggestion> get personalSuggestions=>PersonalService.recommend(
+    catalog:places.map((p)=>GuideOption(p.id,displayName(p),p.category,p.point,favorite:favorites.contains(p.id),visited:visited.contains(p.id))).toList(),
+    interests:(prefs.getStringList('guide_interests')??[]).toSet(),
+    ratings:{for(final r in reviews)if(r['place'] is String&&r['rating'] is num)r['place'] as String:(r['rating'] as num).toDouble()},
+    origin:gps,
+  );
+  Widget personalRecommendations(BuildContext c){
+    final suggested=personalSuggestions;
+    if(suggested.isEmpty)return const SizedBox.shrink();
+    return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      heading(c,'Рекомендуем вам'),muted(c,'На основе ваших интересов и активности'),gap(8),
+      for(final item in suggested.take(3))if(find(item.place.id)!=null)
+        Padding(padding:const EdgeInsets.only(bottom:8),child:panel(c,ListTile(contentPadding:EdgeInsets.zero,
+          leading:placeImage(find(item.place.id)!,height:48,width:48,radius:10),
+          title:Text(item.place.name,maxLines:1,overflow:TextOverflow.ellipsis),
+          subtitle:Text(item.reason),trailing:const Icon(Icons.chevron_right),
+          onTap:()=>detail(c,find(item.place.id)!)))),
+      gap(12),
+    ]);
+  }
+  Widget upcomingTrips(BuildContext c){
+    final upcoming=PersonalService.upcoming(savedRoutes,DateTime.now());
+    if(upcoming.isEmpty)return const SizedBox.shrink();
+    return Padding(padding:const EdgeInsets.only(bottom:16),child:panel(c,Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Row(children:[Icon(Icons.event_available,color:colors(c).primary),const SizedBox(width:8),Expanded(child:title('Ближайшие прогулки',size:19))]),
+      for(final r in upcoming.take(3))ListTile(contentPadding:EdgeInsets.zero,
+        title:Text(r['name'].toString()),subtitle:Text(PersonalService.dateLabel(r['tripDate'],DateTime.now())),
+        trailing:IconButton(tooltip:'В календарь',onPressed:()=>exportTrip(c,r),icon:const Icon(Icons.calendar_month_outlined)),
+        onTap:()=>openSavedTrip(r)),
+    ])));
+  }
+  void openSavedTrip(Map<String,dynamic> r){
+    final ids=(r['stops'] as List? ?? []).whereType<String>().toList();
+    change((){stops=ids.where((id)=>find(id)!=null).toList();
+      mode=RouteMode.values.firstWhere((m)=>m.name==r['mode'],orElse:()=>RouteMode.walking);
+      tripDate=GuideConfig.validDate(r['tripDate']);invalidate();tab=3;});
+  }
+  Future<void> exportTrip(BuildContext c,Map<String,dynamic> r)async{
+    final date=GuideConfig.validDate(r['tripDate']);
+    if(date==null){notify(c,'Сначала назначьте дату прогулки.');return;}
+    try{
+      final ids=(r['stops'] as List? ?? []).whereType<String>();
+      final file=await PersonalFiles.writeCalendar(PersonalService.calendar(
+        name:r['name'].toString(),date:date,places:ids.map(find).whereType<Place>().map(displayName).toList(),now:DateTime.now()));
+      if(!c.mounted)return;
+      await showDialog<void>(context:c,builder:(ctx)=>AlertDialog(title:const Text('Событие календаря'),
+        content:Text('Файл .ics сохранён: $file\nОткройте его в календаре и подтвердите импорт. Напоминание зависит от настроек календаря.'),
+        actions:[TextButton(onPressed:()async{await Clipboard.setData(ClipboardData(text:file));if(ctx.mounted)Navigator.pop(ctx);},child:const Text('Копировать путь')),
+          FilledButton(onPressed:()async{try{final ok=await launchUrl(Uri.file(file));if(!ok&&ctx.mounted)notify(ctx,'Откройте файл .ics вручную.');}catch(_){if(ctx.mounted)notify(ctx,'Откройте файл .ics вручную.');}},child:const Text('Открыть'))]));
+    }catch(e){if(c.mounted)notify(c,'Не удалось создать событие: $e');}
+  }
+  Future<void> openBackups(BuildContext c)async{
+    final restored=await Navigator.of(c).push<bool>(MaterialPageRoute(builder:(_)=>BackupScreen(store:prefs)));
+    if(restored!=true||!mounted)return;
+    setState((){readLocal();invalidate();tab=4;});
+    if(c.mounted)notify(c,'Личные данные восстановлены.');
+  }
   List<Place> get catalogHighlights {
     final food=places.where((p)=>p.category=='Рестораны'&&p.address.isNotEmpty).firstOrNull;
     final culture=find('theatre');
@@ -404,12 +465,12 @@ class _CityWayState extends State<CityWay> {
           if(i==0){return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             if(showHero)...[
               Text('Привет, $name!',maxLines:1,overflow:TextOverflow.ellipsis,style:CityFonts.headline(fontSize:28)),
-              muted(c,'Открой новые места своего города'),gap(16),dayHero(c),gap(12),
+              muted(c,'Открой новые места своего города'),gap(16),upcomingTrips(c),dayHero(c),gap(12),
               Row(children:[
                 Expanded(child:quickAction(c,Icons.map_outlined,'Карта',()=>setState(()=>tab=1))),const SizedBox(width:8),
                 Expanded(child:quickAction(c,Icons.directions_bus_outlined,'Транспорт',()=>openTransit(c))),const SizedBox(width:8),
                 Expanded(child:quickAction(c,Icons.bookmark_border,'Избранное',(){resetFilters();setState(()=>onlyFavorites=true);})),
-              ]),gap(20),
+              ]),gap(20),personalRecommendations(c),
             ],
             heading(c,'Категории'),gap(6),categoryChips(c),gap(6),
             horizontalChips([
@@ -645,10 +706,10 @@ class _CityWayState extends State<CityWay> {
     return panel(c,ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.alt_route,color:purple),
       title:Text(r['name'].toString(),style:const TextStyle(fontWeight:FontWeight.w700)),
       subtitle:Text('${ids.length} остановок · ${transportName(savedMode)}${date==null?'':'\n$date'}'),
-      onTap:()=>change((){stops=ids.where((id)=>find(id)!=null).toList();mode=savedMode;tripDate=date;invalidate();tab=3;}),
+      onTap:()=>openSavedTrip(r),
       trailing:PopupMenuButton<String>(onSelected:(v){
-        if(v=='rename'){saveRoute(c,existing:r);}else{deleteLocal(c,'маршрут',()=>savedRoutes.remove(r));}
-      },itemBuilder:(_)=>const [PopupMenuItem(value:'rename',child:Text('Переименовать')),PopupMenuItem(value:'delete',child:Text('Удалить'))])));
+        if(v=='rename'){saveRoute(c,existing:r);}else if(v=='calendar'){exportTrip(c,r);}else{deleteLocal(c,'маршрут',()=>savedRoutes.remove(r));}
+      },itemBuilder:(_)=>[const PopupMenuItem(value:'rename',child:Text('Переименовать')),if(date!=null)const PopupMenuItem(value:'calendar',child:Text('Добавить в календарь')),const PopupMenuItem(value:'delete',child:Text('Удалить'))])));
   }
   Widget journeyProgress(BuildContext c){
     final count=visited.length;
@@ -687,7 +748,7 @@ class _CityWayState extends State<CityWay> {
       muted(c,'Отзывы: ${reviews.length} · Избранное: ${favorites.length} · Фотоотзывы: ${reviews.where((r)=>r['photo'] is String).length}'),
     ]),radius:20);
   }
-  Widget profile(BuildContext c)=>page(c,[Column(children:[Row(children:[GestureDetector(onTap:()async{final x=await pickPhoto(c);if(x!=null)change(()=>photo=x);},child:Container(padding:const EdgeInsets.all(2),decoration:BoxDecoration(shape:BoxShape.circle,border:Border.all(color:colors(c).primary,width:2)),child:avatar(c,size:76))),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[title(name,size:24),gap(4),muted(c,'Алматы · личный профиль'),gap(4),muted(c,'Исследую город и сохраняю впечатления.')])),IconButton(onPressed:()=>editName(c),icon:const Icon(Icons.settings_outlined),tooltip:'Изменить имя')]),gap(16),Row(children:[Expanded(child:panel(c,stat(c,'${visited.length}','Места'),radius:16,padding:const EdgeInsets.all(8))),const SizedBox(width:8),Expanded(child:panel(c,stat(c,'${savedRoutes.length}','Маршруты'),radius:16,padding:const EdgeInsets.all(8))),const SizedBox(width:8),Expanded(child:panel(c,stat(c,'${posts.length}','Публикации'),radius:16,padding:const EdgeInsets.all(8)))])]),gap(18),journeyProgress(c),gap(16),visitBreakdown(c),gap(24),heading(c,'Личная карта города',trailing:'На карту',onTap:(){resetFilters();setState(()=>tab=1);}),gap(8),InkWell(onTap:(){resetFilters();setState(()=>tab=1);},child:ClipRRect(borderRadius:BorderRadius.circular(24),child:SizedBox(height:144,child:Stack(children:[Positioned.fill(child:IgnorePointer(child:personalMap(c))),Positioned(bottom:12,left:12,child:pill(c,'Открыто ${visited.length} локаций',color:colors(c).surface,foreground:colors(c).onSurface))])))),gap(20),horizontalChips([for(int i=0;i<4;i++)CityChip(label:['Фотодневник','Избранное','Маршруты','Отзывы'][i],selected:profileSection==i,onTap:()=>setState(()=>profileSection=i))]),gap(10),if(profileSection==0)...[if(posts.isEmpty)...[muted(c,'Ваш фотодневник пока пуст. Иллюстрации для вдохновения:'),gap(8),GridView.count(crossAxisCount:3,shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),mainAxisSpacing:8,crossAxisSpacing:8,children:[for(final id in const [1,5,19,24,28,33,37,44,46])InkWell(onTap:()=>postDialog(c),child:reviewPhoto(id,height:100))]),TextButton.icon(onPressed:()=>postDialog(c),icon:const Icon(Icons.add_a_photo_outlined,size:18),label:const Text('Добавить запись'))],if(posts.isNotEmpty)GridView.builder(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:3,mainAxisSpacing:6,crossAxisSpacing:6),itemCount:posts.length,itemBuilder:(ctx,i){final post=posts[i];return InkWell(onTap:()=>postDialog(c,existing:post),child:ClipRRect(borderRadius:BorderRadius.circular(12),child:post['photo'] is String?Image.memory(base64Decode(post['photo'] as String),fit:BoxFit.cover):picture('generic',height:100)));})],if(profileSection==1)...[if(favorites.isEmpty)muted(c,'Добавляйте места в избранное.'),for(final p in places.where((p)=>favorites.contains(p.id)))Padding(padding:const EdgeInsets.only(bottom:8),child:placeCard(c,p))],if(profileSection==2)...[if(savedRoutes.isEmpty)muted(c,'Пока нет сохранённых маршрутов.'),for(final r in savedRoutes)Padding(padding:const EdgeInsets.only(bottom:8),child:routeCard(c,r))],if(profileSection==3)...[if(reviews.isEmpty)muted(c,'Вы пока не оставили отзывов.'),for(final r in reviews)Padding(padding:const EdgeInsets.only(bottom:10),child:personalReviewCard(c,r,showPlace:true))],gap(20),title('История посещений',size:22),gap(),if(visited.isEmpty)muted(c,'Отмечайте посещения на страницах мест.'),for(final p in visitHistory)Padding(padding:const EdgeInsets.only(bottom:8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[muted(c,visitDates[p.id]?.split('T').first??'Дата не сохранена'),placeCard(c,p)])),gap(),panel(c,SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Тёмная тема'),value:dark,onChanged:(v)=>change(()=>dark=v))),TextButton(onPressed:()=>launchUrl(Uri.parse('https://www.openstreetmap.org/copyright')),child:const Text('© OpenStreetMap contributors'))]);
+  Widget profile(BuildContext c)=>page(c,[Column(children:[Row(children:[GestureDetector(onTap:()async{final x=await pickPhoto(c);if(x!=null)change(()=>photo=x);},child:Container(padding:const EdgeInsets.all(2),decoration:BoxDecoration(shape:BoxShape.circle,border:Border.all(color:colors(c).primary,width:2)),child:avatar(c,size:76))),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[title(name,size:24),gap(4),muted(c,'Алматы · личный профиль'),gap(4),muted(c,'Исследую город и сохраняю впечатления.')])),IconButton(onPressed:()=>editName(c),icon:const Icon(Icons.settings_outlined),tooltip:'Изменить имя')]),gap(16),Row(children:[Expanded(child:panel(c,stat(c,'${visited.length}','Места'),radius:16,padding:const EdgeInsets.all(8))),const SizedBox(width:8),Expanded(child:panel(c,stat(c,'${savedRoutes.length}','Маршруты'),radius:16,padding:const EdgeInsets.all(8))),const SizedBox(width:8),Expanded(child:panel(c,stat(c,'${posts.length}','Публикации'),radius:16,padding:const EdgeInsets.all(8)))])]),gap(18),journeyProgress(c),gap(16),visitBreakdown(c),gap(24),heading(c,'Личная карта города',trailing:'На карту',onTap:(){resetFilters();setState(()=>tab=1);}),gap(8),InkWell(onTap:(){resetFilters();setState(()=>tab=1);},child:ClipRRect(borderRadius:BorderRadius.circular(24),child:SizedBox(height:144,child:Stack(children:[Positioned.fill(child:IgnorePointer(child:personalMap(c))),Positioned(bottom:12,left:12,child:pill(c,'Открыто ${visited.length} локаций',color:colors(c).surface,foreground:colors(c).onSurface))])))),gap(20),horizontalChips([for(int i=0;i<4;i++)CityChip(label:['Фотодневник','Избранное','Маршруты','Отзывы'][i],selected:profileSection==i,onTap:()=>setState(()=>profileSection=i))]),gap(10),if(profileSection==0)...[if(posts.isEmpty)...[muted(c,'Ваш фотодневник пока пуст. Иллюстрации для вдохновения:'),gap(8),GridView.count(crossAxisCount:3,shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),mainAxisSpacing:8,crossAxisSpacing:8,children:[for(final id in const [1,5,19,24,28,33,37,44,46])InkWell(onTap:()=>postDialog(c),child:reviewPhoto(id,height:100))]),TextButton.icon(onPressed:()=>postDialog(c),icon:const Icon(Icons.add_a_photo_outlined,size:18),label:const Text('Добавить запись'))],if(posts.isNotEmpty)GridView.builder(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:3,mainAxisSpacing:6,crossAxisSpacing:6),itemCount:posts.length,itemBuilder:(ctx,i){final post=posts[i];return InkWell(onTap:()=>postDialog(c,existing:post),child:ClipRRect(borderRadius:BorderRadius.circular(12),child:post['photo'] is String?Image.memory(base64Decode(post['photo'] as String),fit:BoxFit.cover):picture('generic',height:100)));})],if(profileSection==1)...[if(favorites.isEmpty)muted(c,'Добавляйте места в избранное.'),for(final p in places.where((p)=>favorites.contains(p.id)))Padding(padding:const EdgeInsets.only(bottom:8),child:placeCard(c,p))],if(profileSection==2)...[if(savedRoutes.isEmpty)muted(c,'Пока нет сохранённых маршрутов.'),for(final r in savedRoutes)Padding(padding:const EdgeInsets.only(bottom:8),child:routeCard(c,r))],if(profileSection==3)...[if(reviews.isEmpty)muted(c,'Вы пока не оставили отзывов.'),for(final r in reviews)Padding(padding:const EdgeInsets.only(bottom:10),child:personalReviewCard(c,r,showPlace:true))],gap(20),title('История посещений',size:22),gap(),if(visited.isEmpty)muted(c,'Отмечайте посещения на страницах мест.'),for(final p in visitHistory)Padding(padding:const EdgeInsets.only(bottom:8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[muted(c,visitDates[p.id]?.split('T').first??'Дата не сохранена'),placeCard(c,p)])),gap(),panel(c,ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.backup_outlined),title:const Text('Резервные копии'),subtitle:const Text('Сохранить и восстановить личные данные'),trailing:const Icon(Icons.chevron_right),onTap:()=>openBackups(c))),gap(8),panel(c,SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Тёмная тема'),value:dark,onChanged:(v)=>change(()=>dark=v))),TextButton(onPressed:()=>launchUrl(Uri.parse('https://www.openstreetmap.org/copyright')),child:const Text('© OpenStreetMap contributors'))]);
   Widget personalMap(BuildContext c){final points=places.where((p)=>visited.contains(p.id)).toList();return Stack(children:[Positioned.fill(child:FlutterMap(key:ValueKey('personal-${visited.join(',')}'),options:MapOptions(initialCenter:points.isEmpty?center:points.first.point,initialZoom:12,initialCameraFit:points.length>1?CameraFit.coordinates(coordinates:points.map((p)=>p.point).toList(),padding:const EdgeInsets.all(25),maxZoom:15):null),children:[ColorFiltered(colorFilter:ColorFilter.matrix(dark?darkMapMatrix:lightMapMatrix),child:TileLayer(urlTemplate:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',userAgentPackageName:'kz.cityway.cityway')),MarkerLayer(markers:[for(final p in points)Marker(point:p.point,width:24,height:24,child:const CircleAvatar(backgroundColor:purple,child:Icon(Icons.check,size:15,color:Colors.white)))])])),Positioned(right:5,bottom:3,child:attribution(c))]);}
   Widget stat(BuildContext c,String n,String label)=>Column(children:[Text(n,style:CityFonts.mono(fontSize:24,fontWeight:FontWeight.w600,color:colors(c).primary)),muted(c,label)]);
 }
