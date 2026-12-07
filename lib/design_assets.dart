@@ -29,11 +29,11 @@ class StitchPhotos {
   /// Only use installed images. Keep exact landmarks separate from generic places.
   static List<String> candidates(String id,String category,Set<String> available){
     final exact=landmarks[id];
+    if(exact!=null){final image=key(exact);return available.contains(image)?[image]:const [];}
     final range=ranges[category]??(46,60);
     final count=range.$2-range.$1+1;
     final offset=stableIndex(id,count);
     final result=<String>[
-      if(exact!=null)key(exact),
       for(var i=0;i<count;i++)key(range.$1+(offset+i)%count),
     ];
     return result.where(available.contains).toList(growable:false);
