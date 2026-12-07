@@ -103,14 +103,15 @@ class CityParallax extends StatelessWidget {
 class CityDetailRoute<T> extends PageRouteBuilder<T> {
   CityDetailRoute({required WidgetBuilder builder, required bool reduced})
     : super(
-      transitionDuration: reduced ? Duration.zero : const Duration(milliseconds: 340),
+      transitionDuration: reduced ? Duration.zero : const Duration(milliseconds: 420),
       reverseTransitionDuration: reduced ? Duration.zero : const Duration(milliseconds: 240),
       pageBuilder: (context, _, __) => builder(context),
       transitionsBuilder: (_, animation, __, child) {
         final curve = animation.drive(CurveTween(curve: Curves.easeOutCubic));
         return FadeTransition(opacity: curve,
           child: SlideTransition(position: curve.drive(Tween(
-            begin: const Offset(0, .045), end: Offset.zero)), child: child));
+            begin: const Offset(0, .055), end: Offset.zero)), child: ScaleTransition(
+              scale:curve.drive(Tween<double>(begin:.975,end:1)),child:child)));
       },
     );
 }
@@ -215,5 +216,59 @@ class CitySplash extends StatelessWidget {
         )));
       },
     );
+  }
+}
+
+/// GSAP-inspired stagger: each lazily built list item enters with a bounded delay.
+/// No timers, no looping controllers and no changes to scroll layout.
+class CityStagger extends StatelessWidget {
+  const CityStagger({super.key,required this.child,this.index=0});
+  final Widget child;
+  final int index;
+  @override Widget build(BuildContext context){
+    if(MediaQuery.disableAnimationsOf(context))return child;
+    final delay=(index%5)*55;
+    return TweenAnimationBuilder<double>(
+      duration:Duration(milliseconds:420+delay),
+      tween:Tween(begin:0,end:1),
+      builder:(_,t,child){
+        final progress=((t*(420+delay)-delay)/420).clamp(0.0,1.0).toDouble();
+        final eased=Curves.easeOutCubic.transform(progress);
+        return Opacity(opacity:eased,child:Transform.translate(
+          offset:Offset(0,22*(1-eased)),child:Transform.scale(
+            scale:.96+.04*eased,child:child)));
+      },child:child);
+  }
+}
+
+/// Press response preserves the original child's gestures and accessibility.
+class CityPressMotion extends StatefulWidget {
+  const CityPressMotion({super.key,required this.child});
+  final Widget child;
+  @override State<CityPressMotion> createState()=>_CityPressMotionState();
+}
+class _CityPressMotionState extends State<CityPressMotion>{
+  bool pressed=false;
+  void update(bool value){if(mounted&&pressed!=value)setState(()=>pressed=value);}
+  @override Widget build(BuildContext context)=>Listener(
+    onPointerDown:(_)=>update(true),onPointerUp:(_)=>update(false),
+    onPointerCancel:(_)=>update(false),
+    child:AnimatedScale(scale:pressed && !MediaQuery.disableAnimationsOf(context) ? .96 : 1.0,
+      duration:cityDuration(context,pressed?95:270),
+      curve:pressed?Curves.easeOut:Curves.easeOutBack,child:widget.child));
+}
+
+/// One-shot stamp impression: impact, overshoot and settle.
+class CityStampMotion extends StatelessWidget{
+  const CityStampMotion({super.key,required this.child});
+  final Widget child;
+  @override Widget build(BuildContext context){
+    if(MediaQuery.disableAnimationsOf(context))return child;
+    return TweenAnimationBuilder<double>(duration:const Duration(milliseconds:480),
+      tween:Tween(begin:0,end:1),builder:(_,t,child){
+        final scale=1+.45*(1-Curves.easeOutBack.transform(t));
+        return Opacity(opacity:(t*4).clamp(0.0,1.0).toDouble(),
+          child:Transform.rotate(angle:-.13*(1-t),child:Transform.scale(scale:scale,child:child)));
+      },child:child);
   }
 }
