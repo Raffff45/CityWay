@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'city_theme.dart';
 import 'package:flutter/services.dart';
 import 'guide_service.dart';
 import 'design_assets.dart';
@@ -10,15 +12,31 @@ import 'city_effects.dart';
 class CityOnboarding extends StatefulWidget{
   final void Function(String,Set<String>) onFinish;
   final bool returning;
+  final bool initialDark;
+  final Future<String?> Function(BuildContext)? pickAvatar;
+  final void Function(String?,bool)? onAppearance;
   final String profileName;
   final int placeCount;
   final Set<String> initialInterests;
-  const CityOnboarding({super.key,required this.onFinish,this.returning=false,this.profileName='',this.placeCount=0,this.initialInterests=const {}});
+  const CityOnboarding({super.key,required this.onFinish,this.returning=false,this.profileName='',this.placeCount=0,this.initialInterests=const {},this.initialDark=false,this.pickAvatar,this.onAppearance});
   @override State<CityOnboarding> createState()=>_CityOnboardingState();
 }
 
 class _CityOnboardingState extends State<CityOnboarding>{
   int step=0;
+  String? avatarData;
+  late bool dark=widget.initialDark;
+  bool picking=false;
+  Future<void> chooseAvatar() async {
+    if(picking||widget.pickAvatar==null)return;
+    setState(()=>picking=true);
+    try {
+      final result=await widget.pickAvatar!(context);
+      if(mounted&&result!=null)setState(()=>avatarData=result);
+    } finally {
+      if(mounted)setState(()=>picking=false);
+    }
+  }
   late final name=TextEditingController(text:widget.returning?widget.profileName:'');
   late final interests=<String>{...(widget.initialInterests.isEmpty?{'Парки','Культура','Кофе'}:widget.initialInterests)};
   late final pages=PageController();
@@ -31,6 +49,7 @@ class _CityOnboardingState extends State<CityOnboarding>{
   @override void dispose(){name.dispose();pages.dispose();super.dispose();}
   void finish(){
     FocusManager.instance.primaryFocus?.unfocus();
+    if(!widget.returning)widget.onAppearance?.call(avatarData,dark);
     widget.onFinish(widget.returning?widget.profileName:name.text.trim(),{...interests});
   }
   void go(int target){
@@ -78,21 +97,42 @@ class _CityOnboardingState extends State<CityOnboarding>{
     final c=Theme.of(context).colorScheme;
     return SingleChildScrollView(padding:const EdgeInsets.fromLTRB(24,10,24,20),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Container(width:double.infinity,padding:const EdgeInsets.all(22),decoration:BoxDecoration(gradient:LinearGradient(colors:[c.primaryContainer,c.surfaceContainerLow]),borderRadius:BorderRadius.circular(26)),child:Row(children:[
-        CircleAvatar(radius:30,backgroundColor:c.primary,foregroundColor:c.onPrimary,child:const Icon(Icons.person_outline,size:32)),
+        Semantics(button:true,label:'Выбрать аватар',child:InkWell(key:const ValueKey('onboarding-avatar'),onTap:picking?null:chooseAvatar,borderRadius:BorderRadius.circular(40),child:Stack(clipBehavior:Clip.none,children:[
+          ClipOval(child:avatarData==null?Image.asset(localPhoto('avatar'),width:68,height:68,fit:BoxFit.cover,errorBuilder:(_,__,___)=>const CityLogo(size:68)):Image.memory(base64Decode(avatarData!),width:68,height:68,fit:BoxFit.cover,errorBuilder:(_,__,___)=>const CityLogo(size:68))),
+          Positioned(right:-2,bottom:-2,child:CircleAvatar(radius:15,backgroundColor:c.primary,foregroundColor:c.onPrimary,child:const Icon(Icons.camera_alt_outlined,size:15))),
+        ]))),
         const SizedBox(width:14),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           Text('Твой профиль',style:TextStyle(fontSize:24,fontWeight:FontWeight.w900,color:c.onSurface)),
-          const SizedBox(height:5),Text('Личный, без пароля и сервера',style:TextStyle(color:c.onSurfaceVariant)),
+          const SizedBox(height:5),Text('Добавь фото или оставь стандартное.',style:TextStyle(color:c.onSurfaceVariant)),
+          TextButton(onPressed:picking?null:chooseAvatar,child:Text(picking?'Загрузка…':'Выбрать фото')),
         ])),
       ])),
       const SizedBox(height:20),const Text('Как тебя зовут?',style:TextStyle(fontSize:22,fontWeight:FontWeight.w800)),const SizedBox(height:10),
       TextField(key:const ValueKey('onboarding-name'),controller:name,maxLength:40,textCapitalization:TextCapitalization.words,onChanged:(_)=>setState((){}),decoration:const InputDecoration(labelText:'Имя',prefixIcon:Icon(Icons.person_outline)),textInputAction:TextInputAction.done),
-      const SizedBox(height:14),const Text('Что тебе интересно?',style:TextStyle(fontSize:22,fontWeight:FontWeight.w800)),const SizedBox(height:8),
+      if(avatarData!=null)TextButton(onPressed:()=>setState(()=>avatarData=null),child:const Text('Вернуть стандартный аватар')),
+      const SizedBox(height:12),const Text('Оформление',style:TextStyle(fontSize:22,fontWeight:FontWeight.w800)),
+      const SizedBox(height:8),Text('Выбери светлую или тёмную тему. Её можно изменить позже.',style:TextStyle(color:c.onSurfaceVariant)),
+      const SizedBox(height:10),Row(children:[
+        Expanded(child:themeOption(false)),const SizedBox(width:10),Expanded(child:themeOption(true)),
+      ]),
+      const SizedBox(height:20),const Text('Что тебе интересно?',style:TextStyle(fontSize:22,fontWeight:FontWeight.w800)),const SizedBox(height:8),
       Text('Подберём места специально для тебя.',style:TextStyle(color:c.onSurfaceVariant)),const SizedBox(height:12),
       Wrap(spacing:8,runSpacing:6,children:[for(final item in guideCategories)FilterChip(label:Text(item,style:TextStyle(color:interests.contains(item)?c.onPrimary:c.onSurface)),selected:interests.contains(item),onSelected:(v)=>setState((){if(v){interests.add(item);}else{interests.remove(item);}}))]),
       const SizedBox(height:16),Row(children:[Icon(Icons.lock_outline,size:18,color:c.primary),const SizedBox(width:8),Expanded(child:Text('Настройки и фото остаются на устройстве.',style:TextStyle(color:c.onSurfaceVariant,fontSize:12)))]),
     ]));
   }
-  @override Widget build(BuildContext context){
+  Widget themeOption(bool value){
+    final preview=cityTheme(value).colorScheme;
+    final selected=dark==value;
+    return Semantics(button:true,selected:selected,child:InkWell(key:ValueKey(value?'onboarding-dark':'onboarding-light'),onTap:()=>setState(()=>dark=value),borderRadius:BorderRadius.circular(20),child:AnimatedContainer(duration:cityDuration(context,180),padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:preview.surface,borderRadius:BorderRadius.circular(20),border:Border.all(color:selected?preview.primary:preview.outlineVariant,width:selected?2:1)),child:Column(children:[
+      Row(children:[Icon(value?Icons.dark_mode_rounded:Icons.light_mode_rounded,color:preview.primary,size:22),const Spacer(),Icon(selected?Icons.check_circle:Icons.radio_button_unchecked,color:preview.primary,size:18)]),
+      const SizedBox(height:12),Container(height:24,decoration:BoxDecoration(color:preview.primaryContainer,borderRadius:BorderRadius.circular(8))),
+      const SizedBox(height:7),Container(height:7,decoration:BoxDecoration(color:preview.outlineVariant,borderRadius:BorderRadius.circular(4))),
+      const SizedBox(height:12),Text(value?'Тёмная':'Светлая',style:TextStyle(color:preview.onSurface,fontWeight:FontWeight.w700,fontSize:13)),
+    ]))));
+  }
+  @override Widget build(BuildContext context)=>Theme(data:cityTheme(dark),child:Builder(builder:buildIntro));
+  Widget buildIntro(BuildContext context){
     final c=Theme.of(context).colorScheme;
     final reduce=MediaQuery.disableAnimationsOf(context);
     return Scaffold(body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:520),child:Column(children:[
@@ -108,7 +148,7 @@ class _CityOnboardingState extends State<CityOnboarding>{
       Expanded(child:PageView.builder(controller:pages,itemCount:last+1,onPageChanged:(value)=>setState(()=>step=value),itemBuilder:(ctx,index)=>index==headings.length?profile(ctx):feature(ctx,index))),
       Padding(padding:const EdgeInsets.fromLTRB(24,8,24,18),child:Row(children:[
         if(step>0)...[IconButton.outlined(tooltip:'Назад',onPressed:()=>go(step-1),icon:const Icon(Icons.arrow_back)),const SizedBox(width:10)],
-        Expanded(child:FilledButton.icon(key:const ValueKey('onboarding-next'),onPressed:profileStep&&name.text.trim().isEmpty?null:(){
+        Expanded(child:FilledButton.icon(key:const ValueKey('onboarding-next'),onPressed:profileStep&&(name.text.trim().isEmpty||picking)?null:(){
           HapticFeedback.selectionClick();
           if(step<last){go(step+1);}else{finish();}
         },icon:Icon(step==last?Icons.explore_outlined:Icons.arrow_forward_rounded),label:Text(step==last?'Начать путешествие':'Далее'),style:FilledButton.styleFrom(minimumSize:const Size(0,56)))),
