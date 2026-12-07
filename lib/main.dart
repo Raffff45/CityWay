@@ -562,7 +562,7 @@ class _CityWayState extends State<CityWay> {
       )),
     ]);
   }
-  Widget categoryTile(BuildContext c,Place p,{double size=64}){final tint=markerColor(p.category);return Container(width:size,height:size,decoration:BoxDecoration(color:tint.withValues(alpha:dark?.23:.12),borderRadius:BorderRadius.circular(size*.28)),child:Icon(categoryIcon(p.category),size:size*.43,color:dark?Color.lerp(tint,Colors.white,.45):tint));}
+  Widget categoryTile(BuildContext c,Place p,{double size=64}){final tint=markerColor(p.category);return Container(width:size,height:size,decoration:BoxDecoration(color:tint.withValues(alpha:dark ? 0.23 : 0.12),borderRadius:BorderRadius.circular(size*.28)),child:Icon(categoryIcon(p.category),size:size*.43,color:dark?Color.lerp(tint,Colors.white,.45):tint));}
   Widget placeCard(BuildContext c,Place p)=>panel(c,Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     InkWell(borderRadius:BorderRadius.circular(14),onTap:()=>detail(c,p),child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
       categoryTile(c,p,size:66),
