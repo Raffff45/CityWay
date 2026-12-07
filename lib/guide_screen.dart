@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart';
 import 'guide_service.dart';
@@ -6,6 +7,15 @@ import 'route_service.dart';
 import 'city_effects.dart';
 import 'city_fonts.dart';
 import 'design_assets.dart';
+
+// Only transferable data crosses the isolate boundary; never capture State or context.
+typedef _GuideRequest=({List<GuideOption> catalog,LatLng origin,Set<String> interests,GuideConfig config,Set<String> exclude});
+GuidePlan _calculateGuide(_GuideRequest request){
+  final cfg=request.config;
+  return GuideService.build(catalog:request.catalog,origin:request.origin,interests:request.interests,
+    budget:cfg.budget,minutes:cfg.hours*60,mode:cfg.mode,maxStops:cfg.maxStops,startMinutes:cfg.startMinutes,
+    onlyNew:cfg.onlyNew,preferFavorites:cfg.preferFavorites,exclude:request.exclude,pace:cfg.pace);
+}
 
 class GuideScreen extends StatefulWidget {
   final List<GuideOption> catalog;
@@ -62,14 +72,13 @@ class _GuideScreenState extends State<GuideScreen>{
     final previous=plan;
     final excluded=alternative?(previous?.stops.map((p)=>p.id).toSet()??<String>{}):<String>{};
     final request=++revision;
+    final input=(catalog:widget.catalog,origin:widget.origin,interests:{...interests},config:config,exclude:excluded);
     setState(()=>generating=true);
     // Let the real progress state paint before running the local planner.
     await WidgetsBinding.instance.endOfFrame;
     if(!mounted||request!=revision)return;
     try{
-      final next=GuideService.build(catalog:widget.catalog,origin:widget.origin,interests:interests,
-        budget:budget.round(),minutes:hours*60,mode:mode,maxStops:maxStops,startMinutes:start,
-        onlyNew:onlyNew,preferFavorites:preferFavorites,exclude:excluded,pace:pace);
+      final next=await compute(_calculateGuide,input);
       if(!mounted||request!=revision)return;
       if(alternative&&next.stops.isEmpty){setState(()=>generating=false);message('Другой маршрут без повторов не найден. Попробуй изменить параметры.');return;}
       setState((){plan=next;step=2;generating=false;});top();
@@ -167,7 +176,6 @@ class _GuideScreenState extends State<GuideScreen>{
     const SizedBox(height:20),
     Text('Какое сегодня настроение?',style:Theme.of(context).textTheme.headlineSmall),
     const SizedBox(height:5),Text('Выбери сценарий или создай свой маршрут.',style:TextStyle(color:c.onSurfaceVariant)),
-    const SizedBox(height:12),
     const SizedBox(height:12),scenario('Романтическая прогулка','Уютные кофейни, парки и красивые виды · 4 часа · до 10 000 ₸','guide_panorama',Icons.favorite_outline,()=>preset({'Парки','Кофе','Отдых','Места'},10000,4,'relaxed'),0),
     const SizedBox(height:12),scenario('Лёгкая прогулка','Парки, культура и чашка кофе · 4 часа · до 7 000 ₸','guide_walk',Icons.park_rounded,()=>preset({'Парки','Культура','Кофе'},7000,4,'relaxed'),1),
     const SizedBox(height:12),scenario('Гастрономический день','Кофейни и рестораны · 6 часов','restaurant',Icons.restaurant_rounded,()=>preset({'Рестораны','Кофе'},20000,6,'balanced'),1),
@@ -291,14 +299,29 @@ class _GuideScreenState extends State<GuideScreen>{
       Text('Это локально рассчитанный план, не проверенное расписание. Фактический маршрут можно построить после сохранения.',style:TextStyle(color:c.onSurfaceVariant,fontSize:12)),
     ];
   }
+  Widget processing()=>Center(child:SingleChildScrollView(padding:const EdgeInsets.all(24),
+    child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
+      CityReveal(child:ClipRRect(borderRadius:BorderRadius.circular(28),child:Stack(alignment:Alignment.center,children:[
+        Image.asset(localPhoto('guide_almaty'),width:double.infinity,height:220,fit:BoxFit.cover,
+          errorBuilder:(_,__,___)=>SizedBox(height:220,width:double.infinity,child:ColoredBox(color:c.primaryContainer))),
+        Positioned.fill(child:ColoredBox(color:Colors.black.withValues(alpha:.37))),
+        RepaintBoundary(child:CustomPaint(painter:_GuideRouteSketch(c.primary),size:const Size(230,160))),
+        const Positioned(left:12,bottom:10,child:Text('Схема · не реальный маршрут',style:TextStyle(color:Colors.white,fontSize:10))),
+      ]))),
+      const SizedBox(height:24),
+      Text('Собираем твоё путешествие',textAlign:TextAlign.center,style:CityFonts.editorial(fontSize:28,color:c.onSurface,height:1.18)),
+      const SizedBox(height:12),
+      Text('Сравниваем варианты с учётом интересов, бюджета и времени. Результат появится после расчёта.',textAlign:TextAlign.center,style:TextStyle(color:c.onSurfaceVariant,height:1.5)),
+      const SizedBox(height:20),
+      const LinearProgressIndicator(),
+    ])));
   @override Widget build(BuildContext context){
     final p=plan;
     return Scaffold(appBar:AppBar(title:const Text('Мой идеальный день'),
       leading:BackButton(onPressed:(){if(generating)return;if(step>0){go(step==2?1:0);}else{Navigator.pop(context);}})),
       body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:560),child:Column(children:[
         Padding(padding:const EdgeInsets.fromLTRB(16,8,16,8),child:stepper()),
-        if(generating)const LinearProgressIndicator(),
-        Expanded(child:ListView(controller:scroll,padding:const EdgeInsets.fromLTRB(20,8,20,20),children:[
+        Expanded(child:generating?processing():ListView(controller:scroll,padding:const EdgeInsets.fromLTRB(20,8,20,20),children:[
           if(step==0)...introduction() else if(step==1)...settings() else if(p!=null)...result(p),
         ])),
         if(step==1||step==2&&p!=null&&p.stops.isNotEmpty)Material(color:c.surface,elevation:3,child:Padding(
@@ -310,4 +333,21 @@ class _GuideScreenState extends State<GuideScreen>{
       ])))),
     );
   }
+}
+
+class _GuideRouteSketch extends CustomPainter{
+  const _GuideRouteSketch(this.tint);
+  final Color tint;
+  @override void paint(Canvas canvas,Size size){
+    final points=[Offset(size.width*.13,size.height*.77),Offset(size.width*.42,size.height*.54),Offset(size.width*.70,size.height*.66),Offset(size.width*.87,size.height*.18)];
+    final path=Path()..moveTo(points.first.dx,points.first.dy);
+    for(final p in points.skip(1)){path.lineTo(p.dx,p.dy);}
+    canvas.drawPath(path,Paint()..color=Colors.white..strokeWidth=8..strokeCap=StrokeCap.round..strokeJoin=StrokeJoin.round..style=PaintingStyle.stroke);
+    canvas.drawPath(path,Paint()..color=tint..strokeWidth=4..strokeCap=StrokeCap.round..strokeJoin=StrokeJoin.round..style=PaintingStyle.stroke);
+    for(final p in points){
+      canvas.drawCircle(p,10,Paint()..color=Colors.white);
+      canvas.drawCircle(p,6,Paint()..color=tint);
+    }
+  }
+  @override bool shouldRepaint(covariant _GuideRouteSketch oldDelegate)=>oldDelegate.tint!=tint;
 }
