@@ -1,7 +1,7 @@
 name: cityway
-description: CityWay city guide prototype.
+description: CityWay — personal Almaty travel guide.
 publish_to: none
-version: 0.9.8+17
+version: 0.9.9+18
 environment:
   sdk: '>=3.8.0 <4.0.0'
 dependencies:

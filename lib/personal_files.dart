@@ -40,6 +40,9 @@ class PersonalFiles{
     data.putIfAbsent('recent_places',()=> <String>[]);
     data.putIfAbsent('travel_expenses',()=>null);
     data.putIfAbsent('travel_budget',()=>null);
+    data.putIfAbsent('city_wallet',()=>null);
+    final wallet=data['city_wallet'];
+    if(wallet!=null&&(wallet is! String||wallet.length>3000000||jsonDecode(wallet) is! Map))throw const FormatException('Некорректный кошелёк');
     if(!LocalStore.backupKeys.every(data.containsKey))throw const FormatException('Неполная копия');
     for(final k in ['name','avatar','mode','guide_config','trip_date','visit_dates']){
       if(data[k]!=null&&data[k] is! String)throw const FormatException('Некорректная настройка');

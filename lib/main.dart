@@ -4,6 +4,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'city_fonts.dart';
 import 'city_components.dart';
+import 'city_effects.dart';
+import 'city_wallet.dart';
+import 'city_missions.dart';
+import 'city_passport.dart';
+import 'city_passport_screen.dart';
+import 'city_shop.dart';
+import 'city_logo.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:geolocator/geolocator.dart';
@@ -51,12 +58,50 @@ class CityWay extends StatefulWidget {
   @override State<CityWay> createState()=>_CityWayState();
 }
 class _CityWayState extends State<CityWay> {
+  final navigatorKey=GlobalKey<NavigatorState>();
+  Set<String> stitchPhotos=const {};
+  Future<void> loadStitchPhotos() async {
+    try {
+      final manifest=await AssetManifest.loadFromAssetBundle(rootBundle);
+      final available=manifest.listAssets().where((path)=>path.startsWith('assets/photos/stitch_')&&path.endsWith('.jpg'))
+        .map((path)=>path.split('/').last.replaceFirst('.jpg','')).where(StitchPhotos.isKey).toSet();
+      if(mounted&&available.isNotEmpty)setState(()=>stitchPhotos=available);
+    } catch (_) { /* The optional illustration pack is not required to launch. */ }
+  }
+  OverlayEntry? celebrationEntry;
+  final celebrated=<String>{};
+  CityWallet wallet=CityWallet();
+  CityReward? previewReward;
+  final profileScroll=ScrollController();
   int tab=0; int profileSection=0; int feedSection=0; String galleryQuery=''; bool galleryPhotosOnly=false; bool galleryNewest=true; bool highRating=false; bool dark=false; late bool onboarded; late String name; bool entryComplete=false; bool showMapPlaces=false;
   late List<Place> places; late Set<String> favorites, visited; late List<String> stops;
   late Map<String,Place> placeIndex;
   int dataRevision=0;
   Object? filterKey;
   List<Place> filteredCache=[];
+  List<Place>? _orderedSource;
+  List<Place> _orderedCatalog=const [];
+  bool? _orderedCurated;
+  List<Place>? _clusterSource;
+  Object? _clusterKey;
+  List<MapGroup<Place>> _clusterCache=const [];
+  List<Place> get orderedCatalog {
+    final result=filtered;
+    final curatedMode=sort=='Название'&&query.isEmpty&&category=='Все';
+    if(identical(result,_orderedSource)&&_orderedCurated==curatedMode)return _orderedCatalog;
+    final highlights=curatedMode?catalogHighlights.where(result.contains).toSet():<Place>{};
+    _orderedSource=result;_orderedCurated=curatedMode;
+    _orderedCatalog=List.unmodifiable([...highlights,...result.where((p)=>!highlights.contains(p))]);
+    return _orderedCatalog;
+  }
+  List<MapGroup<Place>> get mapClusters {
+    final result=filtered;
+    final key=(showMapPlaces,selectedPlaceId,mapZoom.floor(),mapZoom<15);
+    if(identical(_clusterSource,result)&&_clusterKey==key)return _clusterCache;
+    final groups=groupMapPoints(visibleMapItems(result,enabled:showMapPlaces,selected:selectedPlaceId==null?null:find(selectedPlaceId!)),(p)=>p.point,mapZoom,keepSeparate:(p)=>p.id==selectedPlaceId,cellSize:mapZoom<15?72:54);
+    _clusterSource=result;_clusterKey=key;_clusterCache=List.unmodifiable(groups);
+    return _clusterCache;
+  }
   int catalogProgress=0;
   final bundledIds=initialCatalog.map((p)=>p['id']).toSet();
   Map<String,String> visitDates={};
@@ -78,15 +123,15 @@ class _CityWayState extends State<CityWay> {
   final mapController=MapController(); final search=TextEditingController();
   LocalStore get prefs=>widget.prefs;
   List<Map<String,dynamic>> readMaps(String key){try{return (jsonDecode(prefs.getString(key)??'[]') as List).map((x)=>Map<String,dynamic>.from(x as Map)).toList();}catch(_){return [];}}
-  @override void initState(){super.initState();readLocal();CityFonts.load().then((ready){if(ready&&mounted)setState((){});});}
-  void readLocal(){dataRevision++;onboarded=prefs.getBool('onboarded')??false;name=prefs.getString('name')??'Путешественник';dark=prefs.getBool('dark')??false;photo=prefs.getString('avatar');mode=RouteService.personalMode(prefs.getString('mode'));places=<String,Place>{for(final p in readMaps('osm').map(Place.new)) p.id:p,for(final p in initialCatalog.map(Place.new)) p.id:p}.values.toList();placeIndex={for(final p in places)p.id:p};tripDate=GuideConfig.validDate(prefs.getString('trip_date'));try{visitDates=Map<String,String>.from(jsonDecode(prefs.getString('visit_dates')??'{}') as Map);}catch(_){visitDates={};}favorites=(prefs.getStringList('favorites')??[]).toSet();visited=(prefs.getStringList('visited')??[]).toSet();stops=prefs.getStringList('stops')??[];posts=readMaps('posts');reviews=readMaps('reviews');savedRoutes=readMaps('savedRoutes');collections=PlaceCollection.decode(prefs.getString('place_collections'));recentPlaces=RecentPlaces.normalize(prefs.getStringList('recent_places')??[]);expenses=TravelExpense.decode(prefs.getString('travel_expenses'));travelBudget=TravelExpense.readBudget(prefs.getString('travel_budget'));}
-  @override void dispose(){search.dispose();gallerySearch.dispose();discoverScroll.dispose();mapSearch.dispose();mapController.dispose();super.dispose();}
+  @override void initState(){super.initState();readLocal();celebrated.addAll(unlockedAchievements());loadStitchPhotos();CityFonts.load().then((ready){if(ready&&mounted)setState((){});});}
+  void readLocal(){dataRevision++;onboarded=prefs.getBool('onboarded')??false;name=prefs.getString('name')??'Путешественник';dark=prefs.getBool('dark')??false;photo=prefs.getString('avatar');mode=RouteService.personalMode(prefs.getString('mode'));places=<String,Place>{for(final p in readMaps('osm').map(Place.new)) p.id:p,for(final p in initialCatalog.map(Place.new)) p.id:p}.values.toList();placeIndex={for(final p in places)p.id:p};tripDate=GuideConfig.validDate(prefs.getString('trip_date'));try{visitDates=Map<String,String>.from(jsonDecode(prefs.getString('visit_dates')??'{}') as Map);}catch(_){visitDates={};}favorites=(prefs.getStringList('favorites')??[]).toSet();visited=(prefs.getStringList('visited')??[]).toSet();stops=prefs.getStringList('stops')??[];posts=readMaps('posts');reviews=readMaps('reviews');savedRoutes=readMaps('savedRoutes');collections=PlaceCollection.decode(prefs.getString('place_collections'));recentPlaces=RecentPlaces.normalize(prefs.getStringList('recent_places')??[]);expenses=TravelExpense.decode(prefs.getString('travel_expenses'));travelBudget=TravelExpense.readBudget(prefs.getString('travel_budget'));wallet=CityWallet.decode(prefs.getString('city_wallet'));if(collectCoins()>0){try{prefs.save({'city_wallet':wallet.encode()});}catch(e,st){FlutterError.reportError(FlutterErrorDetails(exception:e,stack:st,library:'CityWay wallet'));}}}
+  @override void dispose(){celebrationEntry?.remove();celebrationEntry?.dispose();celebrationEntry=null;profileScroll.dispose();search.dispose();gallerySearch.dispose();discoverScroll.dispose();mapSearch.dispose();mapController.dispose();super.dispose();}
   void persist(){
     try {
       prefs.save({'name':name,'dark':dark,'onboarded':onboarded,'favorites':favorites.toList(),
         'visited':visited.toList(),'stops':stops,'posts':posts,'reviews':reviews,
         'savedRoutes':savedRoutes,'trip_date':tripDate,'visit_dates':jsonEncode(visitDates),'osm':places.where((p)=>p.id.startsWith('osm/')&&!bundledIds.contains(p.id)).map((p)=>p.data).toList(),
-        'avatar':photo,'mode':mode.name,'place_collections':PlaceCollection.encode(collections),'recent_places':recentPlaces,'travel_expenses':TravelExpense.encode(expenses),'travel_budget':travelBudget.toString()});
+        'avatar':photo,'mode':mode.name,'place_collections':PlaceCollection.encode(collections),'recent_places':recentPlaces,'travel_expenses':TravelExpense.encode(expenses),'travel_budget':travelBudget.toString(),'city_wallet':wallet.encode()});
     } catch (e, st) {
       FlutterError.reportError(FlutterErrorDetails(exception:e,stack:st,library:'CityWay local storage'));
       WidgetsBinding.instance.addPostFrameCallback((_){
@@ -94,7 +139,164 @@ class _CityWayState extends State<CityWay> {
       });
     }
   }
-  void change(VoidCallback fn){if(!mounted)return;setState((){fn();dataRevision++;});persist();}
+  Set<String> unlockedAchievements()=>{
+    if(visited.isNotEmpty)'first-place',
+    if(visited.length>=10)'ten-places',
+    if(savedRoutes.isNotEmpty)'first-route',
+    if(reviews.isNotEmpty)'first-review',
+    if(reviews.any((r)=>r['photo'] is String))'photo-review',
+    if(favorites.length>=5)'five-favorites',
+    for(final threshold in [3,7,12,20,30,45,60,80,100])
+      if(visited.length>=threshold)'level-$threshold',
+  };
+  void celebrate(){
+    final overlay=navigatorKey.currentState?.overlay;
+    if(overlay==null||!mounted||MediaQuery.disableAnimationsOf(overlay.context))return;
+    final old=celebrationEntry;
+    if(old!=null){old.remove();old.dispose();}
+    final entry=OverlayEntry(builder:(_)=>const Positioned.fill(child:CityConfetti()));
+    celebrationEntry=entry;
+    overlay.insert(entry);
+    HapticFeedback.lightImpact();
+    Future<void>.delayed(const Duration(milliseconds:1350),(){
+      if(celebrationEntry==entry){entry.remove();entry.dispose();celebrationEntry=null;}
+    });
+  }
+  int collectCoins({bool trackDaily=false})=>wallet.collect(onboarded:onboarded,visits:visited,reviews:reviews,
+    savedRoute:savedRoutes.isNotEmpty,
+    photoPlaces:posts.where((p)=>GalleryAlbum.photos(p).isNotEmpty).map((p)=>p['place']).whereType<String>(),
+    achievements:unlockedAchievements(),activityDate:trackDaily?DateTime.now():null);
+  CityReward? reward(String id)=>cityRewards.where((r)=>r.id==id).firstOrNull;
+  String displayedReward(String kind)=>previewReward?.kind==kind?previewReward!.id:wallet.active(kind);
+  Color? get customAccent{final item=reward(displayedReward('theme'));return item==null?null:Color(item.color);}
+  Future<void> openShop(BuildContext c) async {
+    if(previewReward!=null)setState(()=>previewReward=null);
+    final item=await Navigator.of(c).push<CityReward>(CityDetailRoute<CityReward>(reduced:MediaQuery.disableAnimationsOf(c),
+      builder:(_)=>CityShop(wallet:wallet,onChanged:(){if(mounted){setState((){});persist();}})));
+    if(!mounted||item==null)return;
+    setState((){previewReward=item;tab=item.kind=='theme'?0:4;});
+    WidgetsBinding.instance.addPostFrameCallback((_){
+      if(!mounted||previewReward!=item)return;
+      final controller=item.kind=='theme'?discoverScroll:profileScroll;
+      if(controller.hasClients)controller.jumpTo(0);
+    });
+  }
+  Future<void> confirmPreview(BuildContext c,CityReward item) async {
+    if(previewReward!=item)return;
+    if(wallet.owned.contains(item.id)){
+      setState((){wallet.equip(item);previewReward=null;});
+      persist();
+      return;
+    }
+    if(wallet.balance<item.price)return;
+    final ok=await showDialog<bool>(context:c,builder:(ctx)=>AlertDialog(
+      title:Text('Купить «${item.name}»?'),
+      content:Text('Спишется ${item.price} CityCoins. Предмет будет сохранён и применён.'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Отмена')),
+        FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Купить'))]));
+    if(!mounted||ok!=true||previewReward!=item||!wallet.buy(item))return;
+    setState(()=>previewReward=null);
+    persist();
+    if(c.mounted)notify(c,'Открыто: ${item.name}');
+  }
+  Widget tryOnBar(BuildContext c,CityReward item){
+    final owned=wallet.owned.contains(item.id);
+    final enough=wallet.balance>=item.price;
+    return Material(color:colors(c).primaryContainer,child:Padding(
+      padding:const EdgeInsets.fromLTRB(12,6,12,6),child:Column(mainAxisSize:MainAxisSize.min,children:[
+        Row(children:[Icon(Icons.visibility_outlined,color:colors(c).onPrimaryContainer,size:18),
+          const SizedBox(width:8),Expanded(child:Text('Примерка: ${item.name}',maxLines:1,overflow:TextOverflow.ellipsis,
+            style:TextStyle(fontWeight:FontWeight.w800,color:colors(c).onPrimaryContainer))),
+          IconButton(tooltip:'Отменить примерку',onPressed:()=>setState(()=>previewReward=null),icon:Icon(Icons.close,color:colors(c).onPrimaryContainer))]),
+        Row(children:[Expanded(child:Text(owned?'Уже в инвентаре':enough?'Монеты пока не списаны':'Не хватает ${item.price-wallet.balance} монет',
+          style:TextStyle(fontSize:11,color:colors(c).onPrimaryContainer))),
+          TextButton(onPressed:()=>openShop(c),child:const Text('Магазин')),
+          FilledButton(onPressed:owned||enough?()=>confirmPreview(c,item):null,
+            child:Text(owned?'Применить':'Купить · ${item.price}')),
+        ]),
+      ])));
+  }
+  Widget coinButton(BuildContext c)=>Tooltip(message:'Магазин CityCoins',child:InkWell(
+    borderRadius:BorderRadius.circular(20),onTap:()=>openShop(c),child:Padding(
+      padding:const EdgeInsets.symmetric(horizontal:6,vertical:8),child:Row(mainAxisSize:MainAxisSize.min,children:[
+        const CityCoin(size:20),const SizedBox(width:4),Text(wallet.balance.toString(),style:TextStyle(fontSize:12,fontWeight:FontWeight.w800,color:colors(c).onSurface))
+      ]))));
+  Future<void> openPassport(BuildContext c) async {
+    final id=await Navigator.of(c).push<String>(CityDetailRoute<String>(
+      reduced:MediaQuery.disableAnimationsOf(c),
+      builder:(_)=>CityPassportScreen(wallet:wallet,name:name,onChanged:(){
+        if(mounted){setState((){});persist();}
+      })));
+    if(!mounted||id==null||!c.mounted)return;
+    final place=find(id);
+    if(place!=null)detail(c,place);
+  }
+  Widget passportShortcut(BuildContext c){
+    final scheme=colors(c);
+    final count=passportCount(wallet.claimed);
+    final pending=passportPending(wallet.claimed);
+    return panel(c,Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Row(children:[
+        Container(width:48,height:58,decoration:BoxDecoration(
+          gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,
+            colors:[Color.lerp(scheme.primary,Colors.black,.55)!,scheme.primary]),
+          borderRadius:BorderRadius.circular(10),border:Border.all(color:const Color(0xffcbb47c))),
+          child:const Icon(Icons.public_rounded,color:Color(0xffffd990),size:28)),
+        const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          title('Паспорт путешественника',size:19),
+          muted(c,'$count из ${cityStamps.length} штампов')])),
+        if(pending>0)pill(c,'$pending',icon:Icons.card_giftcard),
+      ]),gap(12),
+      LinearProgressIndicator(value:count/cityStamps.length,minHeight:7,borderRadius:BorderRadius.circular(8)),
+      gap(8),SizedBox(width:double.infinity,child:OutlinedButton.icon(
+        onPressed:()=>openPassport(c),icon:const Icon(Icons.auto_stories_outlined),
+        label:Text(pending>0?'Открыть паспорт · есть награды':'Открыть паспорт'))),
+    ]),radius:22);
+  }
+  void openMissions(BuildContext c){
+    Navigator.of(c).push(CityDetailRoute<void>(
+      reduced:MediaQuery.disableAnimationsOf(c),
+      builder:(_)=>CityMissionsScreen(wallet:wallet,onChanged:(){
+        if(mounted){setState((){});persist();}
+      })));
+  }
+  Widget missionsShortcut(BuildContext c){
+    final today=DateTime.now();
+    final done=cityMissions.where((m)=>wallet.missionClaimed(m,today)).length;
+    final pending=cityMissions.where((m)=>wallet.missionDone(m,today)&&!wallet.missionClaimed(m,today)).length;
+    final daily=wallet.checkedIn(today);
+    return panel(c,Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Row(children:[
+        CircleAvatar(radius:23,backgroundColor:colors(c).primaryContainer,foregroundColor:colors(c).onPrimaryContainer,child:const Icon(Icons.local_fire_department_rounded,size:27)),
+        const SizedBox(width:10),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          title('Задания дня',size:20),muted(c,'Серия: ${wallet.streak(today)} дней · $done/${cityMissions.length} наград')])),
+        if(!daily||pending>0)pill(c,'+${(daily?0:15)+cityMissions.where((m)=>wallet.missionDone(m,today)&&!wallet.missionClaimed(m,today)).fold<int>(0,(sum,m)=>sum+m.coins)}',icon:Icons.card_giftcard),
+      ]),gap(10),
+      LinearProgressIndicator(value:done/cityMissions.length,minHeight:6,borderRadius:BorderRadius.circular(8)),
+      gap(8),SizedBox(width:double.infinity,child:FilledButton.tonalIcon(
+        onPressed:()=>openMissions(c),icon:const Icon(Icons.flag_outlined),label:Text(!daily||pending>0?'Забрать награды':'Открыть задания'))),
+    ]),radius:22);
+  }
+  Widget walletCard(BuildContext c)=>panel(c,ListTile(contentPadding:EdgeInsets.zero,
+    leading:const CityCoin(size:44),title:Row(children:[CityCount(value:wallet.balance,style:const TextStyle(fontWeight:FontWeight.w800,fontSize:17)),const SizedBox(width:5),const Text('CityCoins',style:TextStyle(fontWeight:FontWeight.w800,fontSize:17))]),
+    subtitle:const Text('Темы, рамки и значки за открытия'),trailing:const Icon(Icons.shopping_bag_outlined),onTap:()=>openShop(c)));
+  Widget framedAvatar(BuildContext c,{double size=76}){
+    final item=reward(displayedReward('frame'));
+    final tint=item==null?colors(c).primary:Color(item.color);
+    return Container(padding:EdgeInsets.all(item==null?3:5),
+      decoration:BoxDecoration(shape:BoxShape.circle,gradient:LinearGradient(
+        begin:Alignment.topLeft,end:Alignment.bottomRight,
+        colors:switch(item?.id){'aurora-frame'=>[const Color(0xff38d6c1),tint,const Color(0xffe781d8)],'ice-frame'=>[const Color(0xffd6fbff),tint,const Color(0xffadd8ff)],'rose-frame'=>[const Color(0xffffd7c7),tint,const Color(0xfff6acb3)],_=>[tint,tint.withValues(alpha:.65)]})),
+      child:avatar(c,size:size));
+  }
+  void change(VoidCallback fn){
+    if(!mounted)return;
+    final before=unlockedAchievements();
+    setState((){fn();dataRevision++;collectCoins(trackDaily:true);});
+    persist();
+    final newly=unlockedAchievements().difference(before).difference(celebrated);
+    if(newly.isNotEmpty){celebrated.addAll(newly);celebrate();}
+  }
   void invalidate(){road=null;routeRevision++;}
   Place? find(String id)=>placeIndex[id];
   void toggleVisited(Place p)=>change((){if(visited.remove(p.id)){visitDates.remove(p.id);}else{visited.add(p.id);visitDates[p.id]=DateTime.now().toIso8601String();}});
@@ -149,7 +351,9 @@ class _CityWayState extends State<CityWay> {
   }
   Future<String?> pickPhoto(BuildContext c) async {try{final f=await ImagePicker().pickImage(source:ImageSource.gallery,maxWidth:900,maxHeight:900,imageQuality:70);if(f==null)return null;final b=await f.readAsBytes();if(b.length>1200000){if(c.mounted)notify(c,'Выберите фото меньше 1,2 МБ');return null;}return base64Encode(b);}catch(e){if(c.mounted)notify(c,'Не удалось открыть фото');return null;}}
   Widget welcome(BuildContext c)=>CityOnboarding(
-    returning:onboarded,profileName:name,placeCount:places.length,
+    returning:onboarded,profileName:name,placeCount:places.length,initialDark:dark,
+    pickAvatar:pickPhoto,
+    onAppearance:(newAvatar,newDark){photo=newAvatar;dark=newDark;},
     initialInterests:(prefs.getStringList('guide_interests')??[]).toSet(),
     onFinish:(newName,interests){
       if(onboarded){setState(()=>entryComplete=true);return;}
@@ -204,7 +408,33 @@ class _CityWayState extends State<CityWay> {
     await Clipboard.setData(ClipboardData(text:p.address.isEmpty?'${p.point.latitude}, ${p.point.longitude}':p.address));
     if(c.mounted)notify(c,p.address.isEmpty?'Координаты скопированы':'Адрес скопирован');
   }
-  void mapResults(BuildContext c){final list=filtered;showModalBottomSheet<void>(context:c,isScrollControlled:true,builder:(ctx)=>SafeArea(child:FractionallySizedBox(heightFactor:.75,child:Column(children:[ListTile(title:Text('Найдено мест: ${list.length}'),trailing:IconButton(onPressed:()=>Navigator.pop(ctx),icon:const Icon(Icons.close))),Expanded(child:ListView.builder(itemCount:list.length,itemBuilder:(ctx,i){final p=list[i];return ListTile(leading:CircleAvatar(backgroundColor:markerColor(p.category),child:Icon(categoryIcon(p.category),color:Colors.white)),title:Text(p.name),subtitle:Text(gps==null?p.category:'${p.category} · ${distance(p).toStringAsFixed(1)} км'),onTap:(){Navigator.pop(ctx);focusPlace(p);});}))]))));}
+  void mapResults(BuildContext c){
+    final list=filtered;
+    showModalBottomSheet<void>(context:c,isScrollControlled:true,builder:(ctx)=>SafeArea(
+      child:FractionallySizedBox(heightFactor:.78,child:Column(children:[
+        Padding(padding:const EdgeInsets.fromLTRB(20,0,8,8),child:Row(children:[
+          Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text('Места Алматы',style:CityFonts.editorial(fontSize:23,color:colors(ctx).onSurface)),
+            Text('Найдено: ${list.length} · $sort',style:TextStyle(color:colors(ctx).onSurfaceVariant,fontSize:12)),
+          ])),IconButton(onPressed:()=>Navigator.pop(ctx),icon:const Icon(Icons.close),tooltip:'Закрыть список'),
+        ])),
+        if(list.isEmpty)Expanded(child:Center(child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[
+          Icon(Icons.search_off_rounded,size:48,color:colors(ctx).primary),gap(10),const Text('Ничего не найдено'),
+          gap(8),muted(ctx,'Попробуйте изменить запрос или фильтры.'),gap(12),
+          FilledButton.tonal(onPressed:(){Navigator.pop(ctx);resetFilters();},child:const Text('Сбросить фильтры')),
+        ])))) else Expanded(child:ListView.builder(padding:const EdgeInsets.fromLTRB(16,0,16,16),itemCount:list.length,itemBuilder:(itemContext,i){
+          final p=list[i];
+          return Padding(padding:const EdgeInsets.only(bottom:8),child:Material(color:colors(ctx).surfaceContainerLow,borderRadius:BorderRadius.circular(18),clipBehavior:Clip.antiAlias,
+            child:ListTile(contentPadding:const EdgeInsets.symmetric(horizontal:10,vertical:5),
+              leading:categoryTile(ctx,p,size:48),
+              title:Text(displayName(p),maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w800,fontSize:14)),
+              subtitle:Text([p.category,if(gps!=null)distanceText(p),if(p.address.isNotEmpty)p.address].join(' · '),maxLines:2,overflow:TextOverflow.ellipsis),
+              trailing:const Icon(Icons.chevron_right),onTap:(){Navigator.pop(ctx);focusPlace(p);},
+            )));
+        })),
+      ])),
+    ));
+  }
   Future<void> reviewDialog(BuildContext c,Place p,{int? initialRating}) async {
     final old=reviews.where((r)=>r['place']==p.id).firstOrNull;
     var text=old?['body'] as String? ?? '';
@@ -282,56 +512,68 @@ class _CityWayState extends State<CityWay> {
   // Shared visual primitives used by all six screens.
   @override
   Widget build(BuildContext context) => MaterialApp(
-    debugShowCheckedModeBanner:false, title:'CityWay', theme:cityTheme(false),
-    darkTheme:cityTheme(true), themeMode:dark?ThemeMode.dark:ThemeMode.light,
-    home:Builder(builder:(c)=>AnimatedSwitcher(
-      duration:MediaQuery.disableAnimationsOf(c)?Duration.zero:const Duration(milliseconds:480),
-      child:onboarded&&entryComplete?KeyedSubtree(key:const ValueKey('home'),child:home(c)):KeyedSubtree(key:const ValueKey('entry'),child:welcome(c)),
-    )),
+    navigatorKey:navigatorKey,debugShowCheckedModeBanner:false, title:'CityWay', theme:cityTheme(false,accent:customAccent),
+    darkTheme:cityTheme(true,accent:customAccent), themeMode:dark?ThemeMode.dark:ThemeMode.light,
+    themeAnimationDuration:MediaQuery.maybeOf(context)?.disableAnimations==true?Duration.zero:const Duration(milliseconds:260),
+    home:Builder(builder:(c)=>Stack(fit:StackFit.expand,children:[
+      AnimatedSwitcher(duration:cityDuration(c,480),
+        child:onboarded&&entryComplete?KeyedSubtree(key:const ValueKey('home'),child:home(c)):KeyedSubtree(key:const ValueKey('entry'),child:welcome(c))),
+      const Positioned.fill(child:CitySplash()),
+    ])),
   );
   ColorScheme colors(BuildContext c)=>Theme.of(c).colorScheme;
   Widget gap([double h=12])=>SizedBox(height:h);
   Widget title(String s,{double size=24})=>Text(s,style:CityFonts.headline(fontSize:size,fontWeight:FontWeight.w700,letterSpacing:-.2,height:1.17));
   Widget muted(BuildContext c,String s,{int? maxLines})=>Text(s,maxLines:maxLines,overflow:maxLines==null?null:TextOverflow.ellipsis,style:Theme.of(c).textTheme.bodySmall);
   Widget panel(BuildContext c,Widget child,{EdgeInsets padding=const EdgeInsets.all(12),double radius=24,Color? color})=>Container(
-    padding:padding, decoration:BoxDecoration(color:color??colors(c).surface,borderRadius:BorderRadius.circular(radius),border:Border.all(color:colors(c).outlineVariant),boxShadow:const [BoxShadow(color:Color(0x07000000),blurRadius:2,offset:Offset(0,1))]), child:child);
+    padding:padding, decoration:BoxDecoration(color:color??colors(c).surface,borderRadius:BorderRadius.circular(radius),border:Border.all(color:colors(c).outlineVariant),boxShadow:dark?const []:const [BoxShadow(color:Color(0x0b292344),blurRadius:14,offset:Offset(0,5))]), child:child);
   Widget roundButton(BuildContext c,IconData icon,VoidCallback? action,{String? tooltip,double size=44})=>Material(
-    color:colors(c).surface,shape:CircleBorder(side:BorderSide(color:colors(c).outlineVariant)),child:InkWell(customBorder:const CircleBorder(),onTap:action,child:Tooltip(message:tooltip??'',child:SizedBox(width:size,height:size,child:Icon(icon,color:colors(c).primary,size:21)))));
+    color:colors(c).surface,shape:CircleBorder(side:BorderSide(color:colors(c).outlineVariant)),child:InkWell(customBorder:const CircleBorder(),onTap:action,child:Tooltip(message:tooltip??'',child:SizedBox(width:size,height:size,child:CityMotionIcon(icon:icon,color:colors(c).primary,size:21)))));
   Widget pill(BuildContext c,String label,{Color? color,Color? foreground,IconData? icon})=>Container(padding:const EdgeInsets.symmetric(horizontal:8,vertical:4),decoration:BoxDecoration(color:color??colors(c).primaryContainer,borderRadius:BorderRadius.circular(30)),child:Row(mainAxisSize:MainAxisSize.min,children:[if(icon!=null)...[Icon(icon,size:13,color:foreground??colors(c).onPrimaryContainer),const SizedBox(width:4)],Text(label,style:CityFonts.mono(fontSize:11,fontWeight:FontWeight.w600,color:foreground??colors(c).onPrimaryContainer))]));
   Widget demoAvatar(String key,{double size=36})=>ClipOval(child:Image.asset(localPhoto(key),width:size,height:size,fit:BoxFit.cover,cacheWidth:192,errorBuilder:(_,__,___)=>CircleAvatar(radius:size/2,child:Icon(Icons.person,size:size/2))));
   Widget avatar(BuildContext c,{double size=36})=>photo==null?demoAvatar('avatar',size:size):ClipOval(child:Image.memory(base64Decode(photo!),width:size,height:size,fit:BoxFit.cover,errorBuilder:(_,__,___)=>demoAvatar('avatar',size:size)));
   Widget brand(BuildContext c)=>Row(children:[
-    panel(c,Row(mainAxisSize:MainAxisSize.min,children:[Container(width:10,height:10,decoration:BoxDecoration(color:colors(c).primary,shape:BoxShape.circle)),const SizedBox(width:8),Text('CityWay',style:CityFonts.headline(fontSize:16,fontWeight:FontWeight.w700,height:1.375)),const SizedBox(width:6),muted(c,'·'),const SizedBox(width:6),Text('Алматы',style:TextStyle(fontSize:12,fontWeight:FontWeight.w700,color:colors(c).primary))]),padding:const EdgeInsets.symmetric(horizontal:12,vertical:4)),
-    const Spacer(),roundButton(c,dark?Icons.light_mode_outlined:Icons.dark_mode_outlined,()=>change(()=>dark=!dark),tooltip:'Переключить тему',size:36),const SizedBox(width:8),GestureDetector(onTap:()=>setState(()=>tab=4),child:avatar(c)),
+    panel(c,Row(mainAxisSize:MainAxisSize.min,children:[const CityLogo(size:30),const SizedBox(width:8),Text('CityWay',style:CityFonts.headline(fontSize:16,fontWeight:FontWeight.w700,height:1.375)),const SizedBox(width:2)]),padding:const EdgeInsets.symmetric(horizontal:12,vertical:4)),
+    const Spacer(),coinButton(c),const SizedBox(width:4),roundButton(c,dark?Icons.light_mode_outlined:Icons.dark_mode_outlined,()=>change(()=>dark=!dark),tooltip:'Переключить тему',size:36),const SizedBox(width:8),GestureDetector(onTap:()=>setState(()=>tab=4),child:framedAvatar(c,size:30)),
   ]);
   Widget heading(BuildContext c,String label,{String? trailing,VoidCallback? onTap})=>Row(crossAxisAlignment:CrossAxisAlignment.center,children:[Expanded(child:title(label)),if(trailing!=null)TextButton(onPressed:onTap,child:Text(trailing,style:TextStyle(fontSize:12,fontWeight:FontWeight.w700,color:colors(c).primary)))]);
   Widget home(BuildContext c){
-    const order=[0,1,3,2,4];
+    const order=[0,1,2,3,4];
     return Scaffold(
       body:SafeArea(child:Center(child:ConstrainedBox(
         constraints:const BoxConstraints(maxWidth:560),
-        child:IndexedStack(index:tab,children:[discover(c),mapPage(c),feed(c),routes(c),profile(c)]),
+        child:CityTabMotion(index:tab,children:[discover(c),mapPage(c),feed(c),routes(c),profile(c)]),
       ))),
-      bottomNavigationBar:Material(
-        color:colors(c).surface,
+      bottomNavigationBar:SafeArea(top:false,child:Padding(padding:const EdgeInsets.fromLTRB(10,4,10,8),child:Material(
+        borderRadius:BorderRadius.circular(26),clipBehavior:Clip.antiAlias,
+        elevation:4,shadowColor:colors(c).primary.withValues(alpha:.20),color:colors(c).surface,
         child:Center(heightFactor:1,child:ConstrainedBox(
           constraints:const BoxConstraints(maxWidth:560),
-          child:NavigationBar(
+          child:Column(mainAxisSize:MainAxisSize.min,children:[
+            if(previewReward!=null)tryOnBar(c,previewReward!),
+            NavigationBar(
+            animationDuration:MediaQuery.disableAnimationsOf(c)?Duration.zero:const Duration(milliseconds:320),
             selectedIndex:order.indexOf(tab),
             onDestinationSelected:(i)=>setState(()=>tab=order[i]),
             destinations:const [
               NavigationDestination(icon:Icon(Icons.explore_outlined),selectedIcon:Icon(Icons.explore),label:'Главная'),
               NavigationDestination(icon:Icon(Icons.map_outlined),selectedIcon:Icon(Icons.map),label:'Карта'),
-              NavigationDestination(icon:Icon(Icons.alt_route),selectedIcon:Icon(Icons.alt_route),label:'Гид'),
-              NavigationDestination(icon:Icon(Icons.photo_library_outlined),selectedIcon:Icon(Icons.photo_library),label:'Галерея'),
+              NavigationDestination(icon:Icon(Icons.photo_library_outlined),selectedIcon:Icon(Icons.photo_library),label:'Дневник'),
+              NavigationDestination(icon:Icon(Icons.alt_route),selectedIcon:Icon(Icons.alt_route),label:'Маршруты'),
               NavigationDestination(icon:Icon(Icons.person_outline),selectedIcon:Icon(Icons.person),label:'Профиль'),
             ],
-          ),
+          ),]),
         )),
-      ),
+      ))),
     );
   }
+  List<String> stitchKeys(Place p){
+    if(stitchPhotos.isEmpty)return const [];
+    return StitchPhotos.candidates(p.id,p.category,stitchPhotos);
+  }
   String imageKey(Place p){
+    final images=stitchKeys(p);
+    if(images.isNotEmpty)return images.first;
     if(p.id=='kok_tobe_tower')return 'kok';
     if(p.id=='panfilov_park'||p.id=='cathedral')return 'park';
     final lower=p.name.toLowerCase();
@@ -343,38 +585,51 @@ class _CityWayState extends State<CityWay> {
       'Рестораны'=>variant==0?'restaurant':'pastry',
       'Парки'=>variant==0?'park':'picnic',
       'Отдых'=>variant==0?'kok':'evening',
+      'Культура'=>variant==0?'review_40':'review_44',
       _=>'evening',
     };
   }
   List<String> galleryKeys(Place p){
+    final images=stitchKeys(p);
+    if(images.isNotEmpty)return images.take(3).toList(growable:false);
     final first=imageKey(p);
     final alternatives=switch(p.category){
       'Кофе'=>const ['coffee','pastry','restaurant'],
       'Рестораны'=>const ['restaurant','pastry','coffee'],
       'Парки'=>const ['park','picnic'],
-      'Отдых'=>const ['kok','evening','park'],
+      'Отдых'=>const ['kok','evening','review_35'],
+      'Культура'=>const ['review_40','review_44','review_48'],
       _=>const ['evening'],
     };
     return <String>{first,...alternatives}.toList();
   }
   Widget picture(String key,{double height=144,double? width,double radius=16,bool network=false}){
     final mapped=switch(key){'mountain'=>'kok','interior'=>'restaurant','generic'||'gallery'=>'evening',_=>key};
-    final path=generatedPhotoKeys.contains(mapped)?localPhoto(mapped):localPhoto('evening');
+    final isReviewImage=RegExp(r'^review_(0[1-9]|[1-4][0-9]|5[01])$').hasMatch(mapped); final path=generatedPhotoKeys.contains(mapped)||isReviewImage||stitchPhotos.contains(mapped)?localPhoto(mapped):localPhoto('evening');
     return ClipRRect(borderRadius:BorderRadius.circular(radius),child:Stack(children:[
-      Image.asset(path,height:height,width:width??double.infinity,fit:BoxFit.cover,cacheWidth:height<=100?384:960,errorBuilder:(context,error,stack)=>Container(height:height,width:width??double.infinity,color:const Color(0xffdedff3),child:const Icon(Icons.image_outlined,color:purple))),
-      if(height>=100)Positioned(bottom:6,right:6,child:Container(padding:const EdgeInsets.symmetric(horizontal:6,vertical:3),decoration:BoxDecoration(color:const Color(0x991b2032),borderRadius:BorderRadius.circular(20)),child:const Text('ИИ-иллюстрация',style:TextStyle(fontSize:9,color:Colors.white))))
+      Image.asset(path,height:height,width:width??double.infinity,fit:BoxFit.cover,cacheWidth:height<=100?320:640,frameBuilder:(context,child,frame,sync){if(sync)return child;return SizedBox(height:height,width:width??double.infinity,child:AnimatedSwitcher(duration:cityDuration(context,240),child:frame==null?const CitySkeleton(key:ValueKey('loading')):KeyedSubtree(key:const ValueKey('photo'),child:child)));},errorBuilder:(context,error,stack)=>Container(height:height,width:width??double.infinity,color:const Color(0xffdedff3),child:const Icon(Icons.image_outlined,color:purple))),
+      if(height>=100)Positioned(bottom:6,right:6,child:Container(padding:const EdgeInsets.symmetric(horizontal:6,vertical:3),decoration:BoxDecoration(color:const Color(0xb31b2032),borderRadius:BorderRadius.circular(20)),child:const Text('ИИ-иллюстрация',style:TextStyle(fontSize:9,color:Colors.white))))
     ]));
   }
   Widget placeImage(Place p,{double height=144,double? width,double radius=16})=>picture(imageKey(p),height:height,width:width,radius:radius);
   String distanceText(Place p)=>gps==null?'GPS не включён':distance(p)<1?'${(distance(p)*1000).round()} м':'${distance(p).toStringAsFixed(1)} км';
   String displayName(Place p)=>p.id=='osm/node/5247289512'?'Nedelka Coffee':p.id=='kok_tobe_tower'?'Кок-Тобе':p.name;
   String? get featuredId=>selectedPlaceId;
-  List<PersonalSuggestion> get personalSuggestions=>PersonalService.recommend(
-    catalog:places.map((p)=>GuideOption(p.id,displayName(p),p.category,p.point,favorite:favorites.contains(p.id),visited:visited.contains(p.id))).toList(),
-    interests:(prefs.getStringList('guide_interests')??[]).toSet(),
-    ratings:{for(final r in reviews)if(r['place'] is String&&r['rating'] is num)r['place'] as String:(r['rating'] as num).toDouble()},
-    origin:gps,
-  );
+  Object? _recommendationKey;
+  List<PersonalSuggestion> _recommendationCache=const [];
+  List<PersonalSuggestion> get personalSuggestions {
+    final interests=(prefs.getStringList('guide_interests')??[]).toSet();
+    final key=(dataRevision,gps?.latitude,gps?.longitude,(interests.toList()..sort()).join('|'));
+    if(_recommendationKey==key)return _recommendationCache;
+    final result=PersonalService.recommend(
+      catalog:places.map((p)=>GuideOption(p.id,displayName(p),p.category,p.point,favorite:favorites.contains(p.id),visited:visited.contains(p.id))).toList(),
+      interests:interests,
+      ratings:{for(final r in reviews)if(r['place'] is String&&r['rating'] is num)r['place'] as String:(r['rating'] as num).toDouble()},
+      origin:gps,
+    );
+    _recommendationKey=key;_recommendationCache=List.unmodifiable(result);
+    return _recommendationCache;
+  }
   Widget personalRecommendations(BuildContext c){
     final suggested=personalSuggestions;
     if(suggested.isEmpty)return const SizedBox.shrink();
@@ -424,7 +679,7 @@ class _CityWayState extends State<CityWay> {
   Future<void> openBackups(BuildContext c)async{
     final restored=await Navigator.of(c).push<bool>(MaterialPageRoute(builder:(_)=>BackupScreen(store:prefs)));
     if(restored!=true||!mounted)return;
-    setState((){readLocal();invalidate();tab=4;});
+    setState((){previewReward=null;readLocal();invalidate();tab=4;});
     if(c.mounted)notify(c,'Личные данные восстановлены.');
   }
   List<Place> get catalogHighlights {
@@ -441,27 +696,54 @@ class _CityWayState extends State<CityWay> {
   Future<void> filterDialog(BuildContext c) async {
     await showModalBottomSheet<void>(context:c,isScrollControlled:true,builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh)=>SafeArea(child:Padding(padding:const EdgeInsets.all(20),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[title('Фильтры'),gap(),Wrap(spacing:8,children:[FilterChip(label:const Text('Избранное'),selected:onlyFavorites,onSelected:(v){setState(()=>onlyFavorites=v);refresh((){});}),FilterChip(label:const Text('Новые для меня'),selected:onlyUnvisited,onSelected:(v){setState(()=>onlyUnvisited=v);refresh((){});}),FilterChip(label:const Text('Оценка 4.7+ (личная)'),selected:highRating,onSelected:(v){setState(()=>highRating=v);refresh((){});})]),ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.near_me_outlined),title:Text(nearbyKm==null?'Радиус поиска': 'До ${nearbyKm!.toInt()} км'),onTap:(){Navigator.pop(ctx);nearby(c);}),DropdownButton<String>(isExpanded:true,value:sort,items:[for(final s in ['Название','Расстояние','Оценка'])DropdownMenuItem(value:s,child:Text(s))],onChanged:(v){if(v==null)return;setState(()=>sort=v);refresh((){});if(v=='Расстояние'&&gps==null)locate(c);}),gap(),Row(children:[Expanded(child:OutlinedButton(onPressed:(){resetFilters();refresh((){});},child:const Text('Сбросить'))),const SizedBox(width:8),Expanded(child:FilledButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Готово')))])])))));
   }
-  Widget dayHero(BuildContext c)=>Container(
-    clipBehavior:Clip.antiAlias,decoration:BoxDecoration(color:const Color(0xff262443),borderRadius:BorderRadius.circular(26)),
+  Widget dayHero(BuildContext c,{bool parallax=false})=>CityReveal(child:Container(
+    clipBehavior:Clip.antiAlias,decoration:BoxDecoration(color:Color.lerp(colors(c).primary,Colors.black,.55),borderRadius:BorderRadius.circular(28)),
     child:Stack(children:[
-      Positioned.fill(child:Image.asset(localPhoto('kok'),fit:BoxFit.cover,errorBuilder:(_,__,___)=>const ColoredBox(color:Color(0xff4033b5)))),
-      const Positioned.fill(child:DecoratedBox(decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.centerLeft,end:Alignment.centerRight,colors:[Color(0xf51b1738),Color(0xcb242044),Color(0x66333355)],stops:[0,.55,1])))),
-      Padding(padding:const EdgeInsets.all(20),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        const Text('ТВОЙ ПЕРСОНАЛЬНЫЙ ГИД',style:TextStyle(color:Color(0xffe5dfff),fontSize:10,fontWeight:FontWeight.w800,letterSpacing:1.1)),
-        gap(10),const Text('Открой Алматы\nпо-своему',style:TextStyle(color:Colors.white,fontSize:30,fontWeight:FontWeight.w900,height:1.12,letterSpacing:-.6)),
-        gap(10),const Text('Интересы, время и бюджет.\nОдна прогулка — новые впечатления.',style:TextStyle(color:Color(0xfff2efff),fontSize:13,height:1.4)),
-        gap(16),FilledButton.icon(onPressed:()=>openGuide(c),style:FilledButton.styleFrom(backgroundColor:Colors.white,foregroundColor:const Color(0xff4033b5)),icon:const Icon(Icons.auto_awesome),label:const Text('Составить план')),
+      Positioned.fill(child:parallax?CityParallax(controller:discoverScroll,child:Image.asset(localPhoto('guide_almaty'),fit:BoxFit.cover,errorBuilder:(_,__,___)=>ColoredBox(color:colors(c).primary))):Image.asset(localPhoto('guide_almaty'),fit:BoxFit.cover,errorBuilder:(_,__,___)=>ColoredBox(color:colors(c).primary))),
+      Positioned.fill(child:DecoratedBox(decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topCenter,end:Alignment.bottomCenter,colors:[Colors.black.withValues(alpha:.12),Colors.black.withValues(alpha:.22),Color.lerp(colors(c).primary,Colors.black,.76)!.withValues(alpha:.96)],stops:const [0,.30,1])))),
+      Padding(padding:const EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Wrap(spacing:8,runSpacing:6,children:[
+          pill(c,'Алматы',color:Colors.black54,foreground:Colors.white,icon:Icons.location_on_outlined),
+          InkWell(onTap:()=>openPassport(c),borderRadius:BorderRadius.circular(30),child:pill(c,'Паспорт ${passportCount(wallet.claimed)}/${cityStamps.length}',color:const Color(0xffe8bc68),foreground:const Color(0xff3b2800),icon:Icons.verified_outlined)),
+        ]),
+        const SizedBox(height:46),
+        Text('Открой Алматы\nпо-своему',style:CityFonts.editorial(fontSize:30,color:Colors.white,height:1.13,letterSpacing:-.25)),
+        gap(9),const Text('Создай маршрут, который подходит именно тебе.',style:TextStyle(color:Colors.white,fontSize:14,height:1.4)),
+        gap(12),CityPressMotion(child:FilledButton.icon(onPressed:()=>openGuide(c),style:FilledButton.styleFrom(backgroundColor:Color.lerp(colors(c).primary,Colors.black,.25),foregroundColor:Colors.white),icon:const Icon(Icons.auto_awesome),label:const Text('Составить день'))),
       ])),
-      const Positioned(right:8,bottom:8,child:Text('Иллюстрация',style:TextStyle(color:Colors.white70,fontSize:9))),
+      const Positioned(right:8,bottom:8,child:Text('ИИ-иллюстрация',style:TextStyle(color:Colors.white70,fontSize:9))),
     ]),
-  );
+  ));
+  Widget discoveryRewards(BuildContext c){
+    final today=DateTime.now();
+    final missions=cityMissions.where((m)=>wallet.missionClaimed(m,today)).length;
+    final stamps=passportCount(wallet.claimed);
+    Widget tile(String label,String detail,IconData icon,double value,VoidCallback action,{bool gold=false}){
+      final scheme=colors(c);
+      final tint=gold?scheme.tertiary:scheme.primary;
+      return Expanded(child:CityPressMotion(child:Material(
+        color:scheme.surfaceContainerLow,borderRadius:BorderRadius.circular(20),
+        child:InkWell(onTap:action,borderRadius:BorderRadius.circular(20),child:Padding(
+          padding:const EdgeInsets.all(13),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Row(children:[CircleAvatar(radius:18,backgroundColor:gold?scheme.tertiaryContainer:scheme.primaryContainer,foregroundColor:gold?scheme.onTertiaryContainer:scheme.onPrimaryContainer,child:Icon(icon,size:20)),const Spacer(),Icon(Icons.chevron_right,color:tint,size:19)]),
+            gap(10),Text(label,style:const TextStyle(fontWeight:FontWeight.w800,fontSize:15)),
+            gap(3),Text(detail,style:TextStyle(fontSize:11,color:scheme.onSurfaceVariant)),
+            gap(10),LinearProgressIndicator(value:value,color:tint,borderRadius:BorderRadius.circular(8),minHeight:6),
+          ]))))));
+    }
+    return Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      tile('Миссии дня','$missions/${cityMissions.length} наград',Icons.local_fire_department_rounded,missions/cityMissions.length,()=>openMissions(c)),
+      const SizedBox(width:10),
+      tile('Паспорт','$stamps/${cityStamps.length} штампов',Icons.public_rounded,stamps/cityStamps.length,()=>openPassport(c),gold:true),
+    ]);
+  }
   Widget quickAction(BuildContext c,IconData icon,String label,VoidCallback action)=>Material(
     color:colors(c).surface,
     shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18),side:BorderSide(color:colors(c).outlineVariant)),
     child:InkWell(onTap:action,borderRadius:BorderRadius.circular(18),child:Padding(
       padding:const EdgeInsets.symmetric(horizontal:5,vertical:13),
       child:Column(mainAxisSize:MainAxisSize.min,children:[
-        CircleAvatar(radius:19,backgroundColor:colors(c).primaryContainer,foregroundColor:colors(c).onPrimaryContainer,child:Icon(icon,size:21)),
+        Container(width:42,height:42,decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[colors(c).primaryContainer,Color.lerp(colors(c).primaryContainer,colors(c).primary,.16)!]),borderRadius:BorderRadius.circular(14)),child:Icon(icon,size:22,color:colors(c).onPrimaryContainer)),
         gap(7),Text(label,textAlign:TextAlign.center,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w700,fontSize:12)),
       ]),
     )),
@@ -473,16 +755,16 @@ class _CityWayState extends State<CityWay> {
   }
   Widget moodCollections(BuildContext c){
     final collections=[
-      ('Кофе','Кофейная пауза',Icons.coffee_rounded,const Color(0xffa66c43)),
-      ('Парки','На свежем воздухе',Icons.park_rounded,const Color(0xff36876b)),
-      ('Культура','Вдохновение',Icons.museum_rounded,const Color(0xff7660cb)),
-      ('Рестораны','Вкусный день',Icons.restaurant_rounded,const Color(0xffd17a42)),
+      ('Кофе','Кофейная пауза',Icons.coffee_rounded,'coffee'),
+      ('Парки','На свежем воздухе',Icons.park_rounded,'picnic'),
+      ('Культура','Вдохновение',Icons.museum_rounded,'review_40'),
+      ('Рестораны','Вкусный день',Icons.restaurant_rounded,'restaurant'),
     ];
     return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       title('Какое сегодня настроение?',size:23),gap(4),muted(c,'Выбери идею — откроется подборка мест'),gap(10),
       LayoutBuilder(builder:(ctx,box)=>Wrap(spacing:10,runSpacing:10,children:[for(final item in collections)
         SizedBox(width:(box.maxWidth-10)/2,child:Material(color:colors(c).surface,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20),side:BorderSide(color:colors(c).outlineVariant)),child:InkWell(borderRadius:BorderRadius.circular(20),onTap:()=>openCollection(item.$1),child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Row(children:[Container(width:38,height:38,decoration:BoxDecoration(color:item.$4.withValues(alpha:.16),borderRadius:BorderRadius.circular(13)),child:Icon(item.$3,color:item.$4,size:22)),const Spacer(),Icon(Icons.arrow_outward,size:16,color:colors(c).onSurfaceVariant)]),gap(8),
+          Stack(children:[picture(item.$4,height:94,radius:13),Positioned(top:7,left:7,child:CityGlass(radius:11,child:Padding(padding:const EdgeInsets.all(7),child:Icon(item.$3,color:colors(c).primary,size:19)))),const Positioned(right:5,bottom:5,child:Text('ИИ',style:TextStyle(color:Colors.white,fontSize:9,shadows:[Shadow(color:Colors.black,blurRadius:4)])))]),gap(9),
           Text(item.$2,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:14,fontWeight:FontWeight.w800)),gap(3),muted(c,item.$1),
         ]))))),
       ])),
@@ -659,9 +941,7 @@ class _CityWayState extends State<CityWay> {
       Text(label,style:const TextStyle(fontSize:15,fontWeight:FontWeight.w800)),gap(3),muted(c,subtitle,maxLines:1),
     ]))));
   Widget discover(BuildContext c){
-    final result=filtered;
-    final curated=sort=='Название'&&query.isEmpty&&category=='Все'?catalogHighlights.where((p)=>result.contains(p)).toList():<Place>[];
-    final list=[...curated,...result.where((p)=>!curated.contains(p))];
+    final list=orderedCatalog;
     final showHero=query.isEmpty&&category=='Все'&&!onlyFavorites&&!onlyUnvisited&&!highRating&&nearbyKm==null;
     return Column(children:[
       Padding(padding:const EdgeInsets.fromLTRB(16,12,16,10),child:Column(children:[
@@ -669,20 +949,19 @@ class _CityWayState extends State<CityWay> {
       ])),
       Expanded(child:ListView.builder(
         key:const PageStorageKey('discover-list'),controller:discoverScroll,
-        padding:const EdgeInsets.fromLTRB(16,4,16,24),
+        padding:const EdgeInsets.fromLTRB(20,4,20,24),
         itemCount:list.length+2,
         itemBuilder:(ctx,i){
           if(i==0){return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             if(showHero)...[
-              Text('Привет, $name!',maxLines:1,overflow:TextOverflow.ellipsis,style:CityFonts.headline(fontSize:28)),
-              muted(c,'Открой новые места своего города'),gap(16),upcomingTrips(c),dayHero(c),gap(12),
+              muted(c,'Привет, $name!'),gap(4),Text('Готов к новым открытиям?',style:CityFonts.headline(fontSize:22)),gap(16),dayHero(c,parallax:true),gap(18),heading(c,'Категории',trailing:'На карте',onTap:()=>setState(()=>tab=1)),gap(8),categoryChips(c),gap(16),CityStagger(index:1,child:discoveryRewards(c)),gap(16),personalRecommendations(c),upcomingTrips(c),gap(12),walletCard(c),gap(12),
               Row(children:[
-                Expanded(child:quickAction(c,Icons.map_outlined,'Карта',()=>setState(()=>tab=1))),const SizedBox(width:8),
-                Expanded(child:quickAction(c,Icons.alt_route,'Мой гид',()=>setState(()=>tab=3))),const SizedBox(width:8),
-                Expanded(child:quickAction(c,Icons.bookmark_border,'Избранное',(){setState((){profileSection=1;tab=4;});})),
-              ]),gap(18),collectionShortcut(c),gap(12),travelTools(c),gap(16),dailyDiscovery(c),gap(16),recentStrip(c),moodCollections(c),gap(18),personalRecommendations(c),
+                Expanded(child:CityPressMotion(child:CityStagger(index:0,child:quickAction(c,Icons.map_outlined,'Карта',()=>setState(()=>tab=1))))),const SizedBox(width:8),
+                Expanded(child:CityPressMotion(child:CityStagger(index:1,child:quickAction(c,Icons.alt_route,'Мой гид',()=>setState(()=>tab=3))))),const SizedBox(width:8),
+                Expanded(child:CityPressMotion(child:CityStagger(index:2,child:quickAction(c,Icons.bookmark_border,'Избранное',(){setState((){profileSection=1;tab=4;});})))),
+              ]),gap(18),collectionShortcut(c),gap(12),travelTools(c),gap(16),dailyDiscovery(c),gap(16),recentStrip(c),moodCollections(c),gap(18),
             ],
-            if(showHero)...[panel(c,ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.storage_outlined),title:Text('Каталог · ${places.length} мест'),subtitle:Text(loadingPlaces?'Проверено секторов: $catalogProgress/${CatalogService.tileCount}':'До 10 000 объектов · OpenStreetMap'),trailing:loadingPlaces?const SizedBox(width:22,height:22,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.sync),onTap:loadingPlaces?null:()=>loadOsm(c))),gap(12)],heading(c,'Категории'),gap(6),categoryChips(c),gap(6),
+            if(showHero)...[panel(c,ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.storage_outlined),title:Text('Каталог · ${places.length} мест'),subtitle:Text(loadingPlaces?'Проверено секторов: $catalogProgress/${CatalogService.tileCount}':'До 10 000 объектов · OpenStreetMap'),trailing:loadingPlaces?const SizedBox(width:22,height:22,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.sync),onTap:loadingPlaces?null:()=>loadOsm(c))),gap(12)],if(!showHero)...[heading(c,'Категории'),gap(6),categoryChips(c),gap(6)],
             horizontalChips([
               CityChip(label:'Личный рейтинг 4.7+',icon:Icons.star_outline,selected:highRating,secondary:true,onTap:()=>setState(()=>highRating=!highRating)),
               CityChip(label:'Избранное',icon:Icons.bookmark_border,selected:onlyFavorites,secondary:true,onTap:()=>setState(()=>onlyFavorites=!onlyFavorites)),
@@ -696,32 +975,49 @@ class _CityWayState extends State<CityWay> {
             TextButton.icon(onPressed:loadingPlaces?null:()=>loadOsm(c),icon:const Icon(Icons.sync),label:Text(loadingPlaces?'Обновляем…':'Обновить каталог OSM')),
             muted(c,'© OpenStreetMap contributors · оценки личные'),
           ]);}
-          return Padding(padding:const EdgeInsets.only(bottom:12),child:placeCard(c,list[i-1]));
+          return Padding(key:ValueKey(list[i-1].id),padding:const EdgeInsets.only(bottom:12),child:CityStagger(index:i-1,child:placeCard(c,list[i-1])));
         },
       )),
     ]);
   }
   Widget categoryTile(BuildContext c,Place p,{double size=64}){final tint=markerColor(p.category);return Container(width:size,height:size,decoration:BoxDecoration(color:tint.withValues(alpha:dark ? 0.23 : 0.12),borderRadius:BorderRadius.circular(size*.28)),child:Icon(categoryIcon(p.category),size:size*.43,color:dark?Color.lerp(tint,Colors.white,.45):tint));}
-  Widget placeCard(BuildContext c,Place p)=>panel(c,Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-    InkWell(borderRadius:BorderRadius.circular(14),onTap:()=>detail(c,p),child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      categoryTile(c,p,size:66),
-      const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Row(children:[Expanded(child:Text(p.category,style:TextStyle(color:colors(c).primary,fontSize:12,fontWeight:FontWeight.w700))),if(rating(p)!=null)ratingPill(c,p)]),
-        gap(4),Text(displayName(p),maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:17,fontWeight:FontWeight.w800)),
-        gap(5),muted(c,p.address.isEmpty?'Адрес не указан':p.address,maxLines:2),
-        if(gps!=null)...[gap(4),Text(distanceText(p),style:TextStyle(color:colors(c).primary,fontSize:12,fontWeight:FontWeight.w700))],
-        if(visited.contains(p.id))... [gap(4),Text('✓ Посещено',style:TextStyle(color:colors(c).primary,fontSize:12))],
-      ])),
-      IconButton(tooltip:'Избранное',onPressed:()=>toggleFavorite(p),icon:Icon(favorites.contains(p.id)?Icons.bookmark:Icons.bookmark_border,color:colors(c).primary)),
-    ])),
-    gap(8),Row(children:[
-      Expanded(child:FilledButton.tonalIcon(onPressed:()=>focusPlace(p),icon:const Icon(Icons.map_outlined,size:18),label:const Text('На карте'))),
-      const SizedBox(width:8),Expanded(child:OutlinedButton.icon(onPressed:routing?null:()=>chooseDirections(c,p),icon:const Icon(Icons.directions,size:18),label:const Text('Маршрут'))),
-    ]),
-  ]),radius:20);
+  Widget placeCard(BuildContext c,Place p){
+    final scheme=colors(c);
+    return Material(color:scheme.surface,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(24),side:BorderSide(color:scheme.outlineVariant.withValues(alpha:.65))),clipBehavior:Clip.antiAlias,
+      child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        InkWell(onTap:()=>detail(c,p),child:Stack(children:[
+          placeImage(p,height:138,radius:0),
+          Positioned(top:10,left:10,right:10,child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Flexible(child:Wrap(spacing:5,runSpacing:5,children:[
+              pill(c,p.category,color:scheme.surface,foreground:scheme.onSurface,icon:categoryIcon(p.category)),
+              if(visited.contains(p.id))pill(c,'Посещено',color:scheme.primaryContainer,foreground:scheme.onPrimaryContainer,icon:Icons.check),
+            ])),
+            const Spacer(),
+            Material(color:scheme.surface,shape:const CircleBorder(),child:IconButton(
+              tooltip:'Избранное',onPressed:()=>toggleFavorite(p),
+              icon:CityMotionIcon(icon:favorites.contains(p.id)?Icons.bookmark:Icons.bookmark_border,color:scheme.primary))),
+          ])),
+        ])),
+        Padding(padding:const EdgeInsets.fromLTRB(14,12,14,12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          InkWell(onTap:()=>detail(c,p),borderRadius:BorderRadius.circular(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              Expanded(child:Text(displayName(p),maxLines:2,overflow:TextOverflow.ellipsis,style:CityFonts.editorial(fontSize:20,color:scheme.onSurface,height:1.15))),
+              if(rating(p)!=null)...[const SizedBox(width:6),ratingPill(c,p)],
+            ]),
+            gap(7),Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              Icon(Icons.location_on_outlined,size:16,color:scheme.onSurfaceVariant),const SizedBox(width:5),
+              Expanded(child:Text(p.address.isEmpty?'Адрес не указан':p.address,maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(color:scheme.onSurfaceVariant,fontSize:12))),
+              if(gps!=null)...[const SizedBox(width:6),Text(distanceText(p),style:CityFonts.mono(fontSize:12,color:scheme.primary))],
+            ]),
+          ])),
+          gap(12),Row(children:[
+            Expanded(child:FilledButton.tonalIcon(onPressed:()=>focusPlace(p),icon:const Icon(Icons.map_outlined,size:16),label:const Text('На карте'))),
+            const SizedBox(width:8),Expanded(child:OutlinedButton.icon(onPressed:routing?null:()=>chooseDirections(c,p),icon:const Icon(Icons.directions,size:16),label:const Text('Маршрут'))),
+          ]),
+        ])),
+      ]));
+  }
   double mapZoom=13;
-  List<Place> get mapPlaces=>visibleMapItems(filtered,
-    enabled:showMapPlaces,selected:selectedPlaceId==null?null:find(selectedPlaceId!));
   void toggleMapPlaces(){setState(()=>showMapPlaces=!showMapPlaces);}
 
   void openMapGroup(BuildContext c,MapGroup<Place> group){
@@ -735,14 +1031,40 @@ class _CityWayState extends State<CityWay> {
         return ListTile(leading:Icon(categoryIcon(p.category)),title:Text(displayName(p)),subtitle:Text(p.address),onTap:(){Navigator.pop(ctx);focusPlace(p);});
       }))));
   }
+  Marker placeMarker(BuildContext c,Place p,{required bool preview}){
+    final scheme=colors(c);
+    final selected=!preview&&p.id==selectedPlaceId;
+    final tint=markerColor(p.category);
+    final name=displayName(p);
+    return Marker(point:p.point,width:preview?28:selected?138:36,height:preview?28:selected?42:36,
+      child:GestureDetector(onTap:preview?null:()=>focusPlace(p),child:CitySelectedPin(
+        key:ValueKey('${p.id}-$selected'),animate:selected,
+        child:preview?CircleAvatar(backgroundColor:scheme.primary,foregroundColor:scheme.onPrimary,child:Text('${routeStops.indexOf(p)+1}')):
+          Semantics(button:true,label:name,selected:selected,child:Container(
+            alignment:Alignment.center,
+            decoration:BoxDecoration(color:selected?scheme.primary:scheme.surface,borderRadius:BorderRadius.circular(24),
+              border:Border.all(color:selected?scheme.onPrimary:Color.lerp(tint,scheme.surface,.3)!,width:selected?2:1.5),
+              boxShadow:const [BoxShadow(color:Colors.black26,blurRadius:5,offset:Offset(0,2))]),
+            child:Row(mainAxisSize:MainAxisSize.min,children:[
+              Icon(categoryIcon(p.category),size:selected?18:17,color:selected?scheme.onPrimary:(dark?Color.lerp(tint,Colors.white,.45):tint)),
+              if(selected)...[const SizedBox(width:6),Flexible(child:Text(name,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:11,fontWeight:FontWeight.w800,color:scheme.onPrimary)))],
+            ]),
+          )),
+      )));
+  }
   Widget cityMap(BuildContext c,{bool preview=false}){
-    final groups=preview||tab!=1?<MapGroup<Place>>[]:groupMapPoints(mapPlaces,(p)=>p.point,mapZoom,keepSeparate:(p)=>p.id==selectedPlaceId,cellSize:mapZoom<15?72:54);
+    final groups=preview||tab!=1?<MapGroup<Place>>[]:mapClusters;
     final items=preview?routeStops:groups.where((g)=>g.items.length==1).map((g)=>g.items.single).toList();
     return FlutterMap(key:preview?ValueKey('preview-${stops.join(',')}-${gps?.latitude}-${gps?.longitude}'):const ValueKey('city-map'),mapController:preview?null:mapController,options:MapOptions(initialCenter:preview&&routeStops.isNotEmpty?routeStops.first.point:center,initialZoom:13,initialCameraFit:preview&&routeStops.length>1?CameraFit.coordinates(coordinates:[if(gps!=null)gps!,...routeStops.map((p)=>p.point)],padding:const EdgeInsets.all(30),maxZoom:15):null,onTap:preview?null:(_,__){if(selectedPlaceId!=null)setState(()=>selectedPlaceId=null);},onPositionChanged:preview?null:(camera,gesture){if(camera.zoom.floor()!=mapZoom.floor()||(camera.zoom>=15)!=(mapZoom>=15)){setState(()=>mapZoom=camera.zoom);}else{mapZoom=camera.zoom;}}),children:[
       ColorFiltered(colorFilter:ColorFilter.matrix(dark?darkMapMatrix:lightMapMatrix),child:TileLayer(urlTemplate:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',userAgentPackageName:'kz.cityway.cityway')),
-      if(road!=null)PolylineLayer(polylines:[Polyline(points:road!.points,strokeWidth:5,color:purple,borderStrokeWidth:1,borderColor:Colors.white)]),
-      MarkerLayer(markers:[for(final group in groups.where((g)=>g.items.length>1))Marker(point:group.center,width:44,height:44,child:GestureDetector(onTap:()=>openMapGroup(c,group),child:Container(alignment:Alignment.center,decoration:BoxDecoration(shape:BoxShape.circle,color:colors(c).primary,border:Border.all(color:colors(c).surface,width:2),boxShadow:const [BoxShadow(color:Colors.black26,blurRadius:5)]),child:Text('${group.items.length}',style:TextStyle(color:colors(c).onPrimary,fontWeight:FontWeight.w800,fontSize:13))))),for(final p in items)Marker(point:p.point,width:preview?28:(p.id==featuredId?108:30),height:preview?28:26,child:GestureDetector(onTap:preview?null:()=>focusPlace(p),child:preview?CircleAvatar(backgroundColor:purple,foregroundColor:Colors.white,child:Text('${routeStops.indexOf(p)+1}')):Container(alignment:Alignment.center,decoration:BoxDecoration(color:p.id==featuredId?colors(c).primary:colors(c).surface,borderRadius:BorderRadius.circular(30),border:Border.all(color:colors(c).outlineVariant),boxShadow:const [BoxShadow(color:Colors.black12,blurRadius:4)]),child:Row(mainAxisSize:MainAxisSize.min,children:[Icon(categoryIcon(p.category),size:15,color:p.id==featuredId?colors(c).onPrimary:markerColor(p.category)),if(p.id==featuredId)...[const SizedBox(width:4),Flexible(child:Text(p.id=='kok_tobe_tower'?'Кок-Тобе':p.id=='panfilov_park'?'Парк 28':displayName(p),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:11,fontWeight:FontWeight.w700,color:p.id==featuredId?colors(c).onPrimary:colors(c).onSurface)))]])))),
-        if(gps!=null)Marker(point:gps!,width:26,height:26,child:Container(decoration:BoxDecoration(shape:BoxShape.circle,color:purple,border:Border.all(color:Colors.white,width:3),boxShadow:const [BoxShadow(color:Color(0x666759e8),blurRadius:8,spreadRadius:4)])))])
+      if(road!=null)PolylineLayer(polylines:[Polyline(points:road!.points,strokeWidth:5,color:colors(c).primary,borderStrokeWidth:1,borderColor:Colors.white)]),
+      MarkerLayer(markers:[
+        for(final group in groups.where((g)=>g.items.length>1))Marker(point:group.center,width:44,height:44,child:GestureDetector(
+          onTap:()=>openMapGroup(c,group),child:Container(alignment:Alignment.center,
+            decoration:BoxDecoration(shape:BoxShape.circle,color:colors(c).primary,border:Border.all(color:colors(c).surface,width:3),boxShadow:const [BoxShadow(color:Colors.black26,blurRadius:5)]),
+            child:Text('${group.items.length}',style:TextStyle(color:colors(c).onPrimary,fontWeight:FontWeight.w800,fontSize:13))))),
+        for(final p in items)placeMarker(c,p,preview:preview),
+        if(gps!=null)Marker(point:gps!,width:26,height:26,child:CitySelectedPin(key:const ValueKey('gps-pin'),child:Container(decoration:BoxDecoration(shape:BoxShape.circle,color:colors(c).primary,border:Border.all(color:Colors.white,width:3),boxShadow:[BoxShadow(color:colors(c).primary.withValues(alpha:.4),blurRadius:8,spreadRadius:4)]))))])
     ]);
   }
   Widget attribution(BuildContext c)=>Material(color:colors(c).surface,child:InkWell(onTap:()=>launchUrl(Uri.parse('https://www.openstreetmap.org/copyright')),child:const Padding(padding:EdgeInsets.symmetric(horizontal:4,vertical:2),child:Text('© OpenStreetMap',style:TextStyle(fontSize:9)))));
@@ -765,8 +1087,8 @@ class _CityWayState extends State<CityWay> {
       final compact=limits.maxHeight<380;
       return Column(children:[
         Padding(padding:const EdgeInsets.fromLTRB(12,8,12,5),child:Column(children:[
-          searchBar(c,mapSearch,'Найти место на карте',submit:(){if(filtered.isNotEmpty)focusPlace(filtered.first);}),
-          if(!compact&&showMapPlaces)...[gap(4),categoryChips(c,map:true)],
+          searchBar(c,mapSearch,'Найти место на карте',submit:(){if(filtered.isNotEmpty){FocusScope.of(c).unfocus();focusPlace(filtered.first);}}),
+          if(!compact&&showMapPlaces)...[gap(8),categoryChips(c,map:true)],
         ])),
         Expanded(child:Stack(children:[
           Positioned.fill(child:cityMap(c)),
@@ -777,7 +1099,7 @@ class _CityWayState extends State<CityWay> {
               label:Text(showMapPlaces?'Скрыть места':'Показать места'),
               style:FilledButton.styleFrom(backgroundColor:showMapPlaces?colors(c).primary:colors(c).surface,foregroundColor:showMapPlaces?colors(c).onPrimary:colors(c).onSurface,elevation:2,minimumSize:const Size(0,42)),
             ),
-            Material(color:colors(c).surface,borderRadius:BorderRadius.circular(16),elevation:2,child:InkWell(borderRadius:BorderRadius.circular(16),onTap:()=>mapResults(c),child:Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:12),child:Row(mainAxisSize:MainAxisSize.min,children:[
+            CityGlass(radius:16,child:InkWell(borderRadius:BorderRadius.circular(16),onTap:()=>mapResults(c),child:Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:12),child:Row(mainAxisSize:MainAxisSize.min,children:[
               Icon(Icons.list_alt,size:17,color:colors(c).primary),const SizedBox(width:6),Text('${filtered.length} мест',style:const TextStyle(fontWeight:FontWeight.w700,fontSize:12)),
             ])))),
           ]))),
@@ -788,28 +1110,34 @@ class _CityWayState extends State<CityWay> {
           ])),
           Positioned(bottom:4,right:5,child:attribution(c)),
         ])),
-        if(!compact)ConstrainedBox(constraints:BoxConstraints(maxHeight:limits.maxHeight*.43),child:SingleChildScrollView(
+        if(!compact)ConstrainedBox(constraints:BoxConstraints(maxHeight:limits.maxHeight*.48),child:SingleChildScrollView(
           padding:const EdgeInsets.fromLTRB(12,8,12,8),child:Column(mainAxisSize:MainAxisSize.min,children:[
             if(r!=null)panel(c,Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
               Row(children:[Icon(transportIcon(mode),color:colors(c).primary),const SizedBox(width:8),Expanded(child:Text('${r.km.toStringAsFixed(1)} км · ${(r.seconds/60).ceil()} мин',style:const TextStyle(fontSize:19,fontWeight:FontWeight.w800))),IconButton(onPressed:fitRoad,icon:const Icon(Icons.fit_screen),tooltip:'Весь маршрут'),IconButton(onPressed:()=>setState(()=>road=null),icon:const Icon(Icons.close),tooltip:'Закрыть маршрут')]),
               if(r.schematic)muted(c,'Приблизительно · без расписания'),
               TextButton.icon(onPressed:()=>routeInstructions(c),icon:const Icon(Icons.list_alt),label:const Text('Детали поездки')),
             ]),radius:20)
-            else if(selected!=null)panel(c,Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            else if(selected!=null)CityReveal(key:ValueKey(selected.id),child:panel(c,Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
               Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
-                InkWell(onTap:()=>detail(c,selected),child:categoryTile(c,selected,size:64)),const SizedBox(width:10),
+                InkWell(onTap:()=>detail(c,selected),child:placeImage(selected,height:104,width:94,radius:16)),
+                const SizedBox(width:12),
                 Expanded(child:InkWell(onTap:()=>detail(c,selected),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-                  muted(c,selected.category),gap(3),Text(displayName(selected),maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:18,fontWeight:FontWeight.w800)),
-                  muted(c,gps==null?(selected.address.isEmpty?'Адрес не указан':selected.address):distanceText(selected),maxLines:2),
+                  Text(selected.category,style:TextStyle(color:colors(c).primary,fontWeight:FontWeight.w800,fontSize:11)),
+                  gap(5),Text(displayName(selected),maxLines:2,overflow:TextOverflow.ellipsis,style:CityFonts.editorial(fontSize:20,color:colors(c).onSurface,height:1.15)),
+                  gap(5),muted(c,selected.address.isEmpty?'Адрес не указан':selected.address,maxLines:2),
+                  if(gps!=null)...[gap(4),Text(distanceText(selected),style:CityFonts.mono(fontSize:12,color:colors(c).primary))],
+                  if(rating(selected)!=null)...[gap(4),ratingPill(c,selected)],
                 ]))),
-                IconButton(onPressed:()=>setState(()=>selectedPlaceId=null),icon:const Icon(Icons.close),tooltip:'Закрыть место'),
-              ]),gap(8),Row(children:[
-                Expanded(child:FilledButton.icon(onPressed:routing?null:()=>chooseDirections(c,selected),icon:const Icon(Icons.directions),label:Text(routing?'Расчёт…':'Маршрут'))),const SizedBox(width:6),
-                IconButton(onPressed:()=>addToGuide(c,selected),icon:Icon(stops.contains(selected.id)?Icons.check_circle:Icons.playlist_add),tooltip:'Добавить в путеводитель'),
-                IconButton(onPressed:()=>toggleFavorite(selected),icon:Icon(favorites.contains(selected.id)?Icons.bookmark:Icons.bookmark_border),tooltip:'Избранное'),
-                IconButton(onPressed:()=>detail(c,selected),icon:const Icon(Icons.info_outline),tooltip:'Подробнее'),
+                IconButton(visualDensity:VisualDensity.compact,onPressed:()=>setState(()=>selectedPlaceId=null),icon:const Icon(Icons.close),tooltip:'Закрыть место'),
+              ]),gap(10),Row(children:[
+                Expanded(child:FilledButton.icon(onPressed:routing?null:()=>chooseDirections(c,selected),icon:const Icon(Icons.directions,size:18),label:Text(routing?'Расчёт…':'Маршрут'))),
+                const SizedBox(width:8),Expanded(child:OutlinedButton(onPressed:()=>detail(c,selected),child:const Text('Подробнее'))),
               ]),
-            ]),radius:20)
+              Row(mainAxisAlignment:MainAxisAlignment.end,children:[
+                TextButton.icon(onPressed:()=>addToGuide(c,selected),icon:Icon(stops.contains(selected.id)?Icons.check_circle:Icons.playlist_add,size:18),label:const Text('В гид')),
+                IconButton(onPressed:()=>toggleFavorite(selected),icon:Icon(favorites.contains(selected.id)?Icons.bookmark:Icons.bookmark_border),tooltip:'Избранное'),
+              ]),
+            ]),radius:24))
             else Row(children:[
               Expanded(child:TextButton.icon(onPressed:()=>mapResults(c),icon:const Icon(Icons.list),label:const Text('Список мест'))),
               Expanded(child:TextButton.icon(onPressed:()=>surprise(c),icon:const Icon(Icons.auto_awesome),label:const Text('Удиви меня'))),
@@ -819,15 +1147,15 @@ class _CityWayState extends State<CityWay> {
       ]);
     });
   }
-  Widget page(BuildContext c,List<Widget> children,{Widget? footer})=>Column(children:[Container(padding:const EdgeInsets.fromLTRB(16,12,16,12),decoration:BoxDecoration(border:Border(bottom:BorderSide(color:colors(c).outlineVariant))),child:brand(c)),Expanded(child:ListView(padding:const EdgeInsets.all(16),children:children)),if(footer!=null)Material(color:colors(c).surface,elevation:2,child:Padding(padding:const EdgeInsets.fromLTRB(16,10,16,10),child:footer))]);
+  Widget page(BuildContext c,List<Widget> children,{Widget? footer,ScrollController? controller})=>Column(children:[Container(padding:const EdgeInsets.fromLTRB(16,12,16,12),decoration:BoxDecoration(border:Border(bottom:BorderSide(color:colors(c).outlineVariant))),child:brand(c)),Expanded(child:ListView(controller:controller,padding:const EdgeInsets.all(16),children:children)),if(footer!=null)Material(color:colors(c).surface,elevation:2,child:Padding(padding:const EdgeInsets.fromLTRB(16,10,16,10),child:footer))]);
   void detail(BuildContext c,Place p){
     rememberPlace(p.id);
-    Navigator.of(c).push(MaterialPageRoute<void>(builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh)=>Scaffold(
+    Navigator.of(c).push(CityDetailRoute<void>(reduced:MediaQuery.disableAnimationsOf(c),builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh)=>Scaffold(
       body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:560),child:Column(children:[
         Container(padding:const EdgeInsets.fromLTRB(16,12,16,12),decoration:BoxDecoration(border:Border(bottom:BorderSide(color:colors(ctx).outlineVariant))),child:Row(children:[roundButton(ctx,Icons.arrow_back,()=>Navigator.pop(ctx),size:40,tooltip:'Назад'),const SizedBox(width:8),Expanded(child:Text(displayName(p),textAlign:TextAlign.center,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:16,fontWeight:FontWeight.w700))),const SizedBox(width:8),roundButton(ctx,favorites.contains(p.id)?Icons.bookmark:Icons.bookmark_border,(){toggleFavorite(p);refresh((){});},tooltip:'Избранное')])),
         Expanded(child:ListView(padding:const EdgeInsets.all(16),children:[
           CityGallery(keys:galleryKeys(p),image:(key,h,r)=>picture(key,height:h,radius:r),badge:Row(mainAxisSize:MainAxisSize.min,children:[ratingPill(ctx,p),const SizedBox(width:4),muted(ctx,'${reviews.where((r)=>r['place']==p.id).length} отзывов')])),
-          gap(12),muted(ctx,'Тематические ИИ-иллюстрации, не фото заведения'),gap(10),Row(children:[Expanded(child:title(displayName(p),size:28)),if(gps!=null)Text(distanceText(p),style:CityFonts.mono(fontSize:13,fontWeight:FontWeight.w600,color:colors(ctx).primary))]),gap(6),Text(p.category,style:TextStyle(color:colors(ctx).primary,fontWeight:FontWeight.w700)),gap(8),Text(p.description,style:TextStyle(color:colors(ctx).onSurfaceVariant,fontSize:14,height:1.43)),gap(12),
+          gap(12),muted(ctx,'Тематические ИИ-иллюстрации, не фото заведения'),gap(10),Row(children:[Expanded(child:Text(displayName(p),style:CityFonts.editorial(fontSize:28,color:colors(ctx).onSurface,height:1.18))),if(gps!=null)Text(distanceText(p),style:CityFonts.mono(fontSize:13,fontWeight:FontWeight.w600,color:colors(ctx).primary))]),gap(6),Text(p.category,style:TextStyle(color:colors(ctx).primary,fontWeight:FontWeight.w700)),gap(8),Text(p.description,style:TextStyle(color:colors(ctx).onSurfaceVariant,fontSize:14,height:1.43)),gap(12),
           panel(ctx,Column(children:[infoRow(ctx,Icons.location_on_outlined,'Адрес',p.address.isEmpty?'Не указан в каталоге':p.address),Align(alignment:Alignment.centerLeft,child:TextButton.icon(onPressed:()=>copyPlaceAddress(ctx,p),icon:const Icon(Icons.copy,size:17),label:Text(p.address.isEmpty?'Скопировать координаты':'Скопировать адрес'))),const Divider(height:24),infoRow(ctx,Icons.schedule,'График работы',p.hours.isEmpty?'Не указан':p.hours),if(p.data['cuisine']?.toString().isNotEmpty==true)...[const Divider(height:24),infoRow(ctx,Icons.restaurant_menu,'Кухня',p.data['cuisine'].toString())]]),radius:16),gap(12),
           Row(children:[Expanded(child:FilledButton.icon(onPressed:(){Navigator.pop(ctx);chooseDirections(c,p);},icon:const Icon(Icons.directions,size:18),label:const Text('Построить маршрут'))),const SizedBox(width:8),OutlinedButton(onPressed:(){change((){if(!stops.contains(p.id)){stops.add(p.id);invalidate();}});Navigator.pop(ctx);setState(()=>tab=3);},child:const Text('В прогулку'))]),gap(8),
           Row(children:[Expanded(child:OutlinedButton.icon(onPressed:(){toggleVisited(p);refresh((){});},icon:Icon(visited.contains(p.id)?Icons.check_circle:Icons.check_circle_outline,size:18),label:Text(visited.contains(p.id)?'Посещено':'Посетил'))),const SizedBox(width:8),Expanded(child:OutlinedButton.icon(onPressed:(){Navigator.pop(ctx);focusPlace(p);},icon:const Icon(Icons.map_outlined,size:18),label:const Text('На карте')))]),gap(12),OutlinedButton.icon(onPressed:()=>chooseCollection(ctx,p),icon:const Icon(Icons.collections_bookmark_outlined),label:const Text('Добавить в коллекцию')),gap(8),OutlinedButton.icon(onPressed:()async{await postDialog(ctx,initialPlace:p);if(ctx.mounted)refresh((){});},icon:const Icon(Icons.add_a_photo_outlined),label:const Text('Добавить в мою галерею')),gap(24),title('Личные отзывы и оценки',size:22),gap(12),
@@ -900,11 +1228,11 @@ class _CityWayState extends State<CityWay> {
   void galleryDetail(BuildContext c,Map<String,dynamic> p){
     final place=find(p['place'].toString());
     final images=GalleryAlbum.photos(p);
-    Navigator.of(c).push(MaterialPageRoute<void>(builder:(ctx)=>Scaffold(
-      appBar:AppBar(title:Text(place==null?'Моё впечатление':displayName(place))),
+    Navigator.of(c).push(CityDetailRoute<void>(reduced:MediaQuery.disableAnimationsOf(c),builder:(ctx)=>Scaffold(
+      appBar:AppBar(title:const Text('Моё воспоминание')),
       body:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:560),child:ListView(padding:const EdgeInsets.all(16),children:[
         if(images.isNotEmpty)GalleryPhotoStrip(images:images),
-        gap(),muted(ctx,p['date']?.toString().split('T').first??'Дата не указана'),gap(8),Text(p['body'].toString(),style:const TextStyle(fontSize:16,height:1.5)),gap(20),
+        gap(16),Text(place==null?'Алматы':displayName(place),style:CityFonts.editorial(fontSize:29,color:colors(ctx).onSurface,height:1.18)),gap(8),muted(ctx,p['date']?.toString().split('T').first??'Дата не указана'),gap(14),panel(ctx,Text(p['body'].toString(),style:const TextStyle(fontSize:16,height:1.55)),padding:const EdgeInsets.all(18)),gap(20),
         if(place!=null)OutlinedButton.icon(onPressed:()=>detail(ctx,place),icon:const Icon(Icons.place_outlined),label:const Text('Открыть место')),
         OutlinedButton.icon(onPressed:()async{Navigator.pop(ctx);await postDialog(c,existing:p);},icon:const Icon(Icons.edit_outlined),label:const Text('Редактировать')),
         TextButton.icon(onPressed:()async{await deleteLocal(ctx,'запись',()=>posts.remove(p));if(ctx.mounted&&!posts.contains(p))Navigator.pop(ctx);},icon:const Icon(Icons.delete_outline),label:const Text('Удалить')),
@@ -915,31 +1243,42 @@ class _CityWayState extends State<CityWay> {
   Widget feed(BuildContext c){
     final entries=galleryEntries;
     return CustomScrollView(key:const PageStorageKey('personal-gallery'),slivers:[
-      SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.fromLTRB(16,12,16,8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        brand(c),gap(16),Row(children:[Expanded(child:title('Моя галерея')),FilledButton.icon(onPressed:()=>postDialog(c),icon:const Icon(Icons.add),label:const Text('Добавить'))]),
-        gap(6),muted(c,'Твоя история города. Фото и заметки остаются на устройстве.'),
+      SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.fromLTRB(20,12,20,8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        brand(c),gap(16),
+        CityReveal(child:Container(clipBehavior:Clip.antiAlias,decoration:BoxDecoration(borderRadius:BorderRadius.circular(28),color:colors(c).primary),
+          child:Stack(children:[
+            Positioned.fill(child:Image.asset(localPhoto('guide_walk'),fit:BoxFit.cover,errorBuilder:(_,__,___)=>ColoredBox(color:colors(c).primary))),
+            Positioned.fill(child:DecoratedBox(decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topCenter,end:Alignment.bottomCenter,colors:[Colors.black26,Colors.black.withValues(alpha:.86)])))),
+            Padding(padding:const EdgeInsets.all(20),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              pill(c,'Личный архив',color:Colors.white24,foreground:Colors.white,icon:Icons.lock_outline),
+              gap(32),Text('Мой фотодневник',style:CityFonts.editorial(fontSize:30,color:Colors.white,height:1.15)),
+              gap(8),const Text('Город в твоих кадрах. Сохраняй моменты, к которым хочется возвращаться.',style:TextStyle(color:Colors.white70,height:1.4,fontSize:13)),
+              gap(14),FilledButton.icon(onPressed:()=>postDialog(c),icon:const Icon(Icons.add_a_photo_outlined,size:18),label:const Text('Новая запись')),
+            ])),
+            const Positioned(bottom:6,right:8,child:Text('ИИ-иллюстрация',style:TextStyle(color:Colors.white70,fontSize:9))),
+          ]))),
         gap(12),Row(children:[
           Expanded(child:panel(c,stat(c,'${posts.length}','Записи'),padding:const EdgeInsets.all(8),radius:16)),
           const SizedBox(width:8),
           Expanded(child:panel(c,stat(c,'${posts.map((p)=>p['place']).toSet().length}','Места'),padding:const EdgeInsets.all(8),radius:16)),
           const SizedBox(width:8),
           Expanded(child:panel(c,stat(c,'${posts.fold<int>(0,(count,p)=>count+GalleryAlbum.photos(p).length)}','Фото'),padding:const EdgeInsets.all(8),radius:16)),
-        ]),gap(12),
+        ]),gap(18),heading(c,'Мои воспоминания'),gap(8),
         TextField(controller:gallerySearch,onChanged:(v)=>setState(()=>galleryQuery=v),decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:'Место, заметка или дата',suffixIcon:galleryQuery.isEmpty?null:IconButton(tooltip:'Очистить поиск',onPressed:(){gallerySearch.clear();setState(()=>galleryQuery='');},icon:const Icon(Icons.close)))),
         gap(8),Row(children:[Expanded(child:FilterChip(label:const Text('Только фото'),selected:galleryPhotosOnly,onSelected:(v)=>setState(()=>galleryPhotosOnly=v))),IconButton(tooltip:galleryNewest?'Сначала старые':'Сначала новые',onPressed:()=>setState(()=>galleryNewest=!galleryNewest),icon:Icon(galleryNewest?Icons.arrow_downward:Icons.arrow_upward)),IconButton(tooltip:'Сетка',onPressed:()=>setState(()=>feedSection=0),icon:Icon(Icons.grid_view,color:feedSection==0?colors(c).primary:null)),IconButton(tooltip:'Список',onPressed:()=>setState(()=>feedSection=1),icon:Icon(Icons.view_agenda_outlined,color:feedSection==1?colors(c).primary:null))]),
       ]))),
       if(entries.isEmpty)SliverFillRemaining(hasScrollBody:false,child:Center(child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[
         Icon(Icons.photo_library_outlined,size:64,color:colors(c).primary),gap(),title(posts.isEmpty?'Ваши воспоминания здесь':'Ничего не найдено',size:22),gap(8),muted(c,posts.isEmpty?'Добавьте место, фотографию или заметку после прогулки.':'Попробуйте другой запрос или уберите фильтр.'),gap(),
-        if(posts.isEmpty)FilledButton.tonalIcon(onPressed:()=>postDialog(c),icon:const Icon(Icons.add_a_photo_outlined),label:const Text('Первая запись')),
-      ])))) else if(feedSection==0)SliverPadding(padding:const EdgeInsets.all(16),sliver:SliverGrid.builder(gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:2,mainAxisSpacing:10,crossAxisSpacing:10,childAspectRatio:.84),itemCount:entries.length,itemBuilder:(ctx,i){
+        if(posts.isEmpty)FilledButton.tonalIcon(onPressed:()=>postDialog(c),icon:const Icon(Icons.add_a_photo_outlined),label:const Text('Первая запись')) else OutlinedButton(onPressed:(){gallerySearch.clear();setState((){galleryQuery='';galleryPhotosOnly=false;});},child:const Text('Сбросить поиск')),
+      ])))) else if(feedSection==0)SliverPadding(padding:const EdgeInsets.all(16),sliver:SliverGrid.builder(gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:MediaQuery.sizeOf(c).width<350||MediaQuery.textScalerOf(c).scale(14)>18?1:2,mainAxisSpacing:12,crossAxisSpacing:12,mainAxisExtent:240),itemCount:entries.length,itemBuilder:(ctx,i){
         final p=entries[i];final place=find(p['place'].toString());
-        return Card(clipBehavior:Clip.antiAlias,margin:EdgeInsets.zero,child:InkWell(onTap:()=>galleryDetail(c,p),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        return CityStagger(index:i,child:Card(clipBehavior:Clip.antiAlias,margin:EdgeInsets.zero,child:InkWell(onTap:()=>galleryDetail(c,p),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           Expanded(child:Stack(fit:StackFit.expand,children:[galleryImage(c,p),if(GalleryAlbum.photos(p).length>1)Positioned(right:8,top:8,child:pill(c,'${GalleryAlbum.photos(p).length} фото',icon:Icons.collections_outlined,color:colors(c).surface,foreground:colors(c).onSurface))])),
           Padding(padding:const EdgeInsets.all(9),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Text(place==null?'Алматы':displayName(place),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w700)),
-            muted(c,p['date']?.toString().split('T').first??'',maxLines:1),Text(p['body'].toString(),maxLines:1,overflow:TextOverflow.ellipsis),
+            gap(3),muted(c,p['date']?.toString().split('T').first??'',maxLines:1),gap(4),Text(p['body'].toString(),maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:12,height:1.3)),
           ])),
-        ])));
+        ]))));
       })) else SliverPadding(padding:const EdgeInsets.all(16),sliver:SliverList.builder(itemCount:entries.length,itemBuilder:(ctx,i){
         final p=entries[i];final place=find(p['place'].toString());
         return Card(child:ListTile(leading:ClipRRect(borderRadius:BorderRadius.circular(8),child:SizedBox(width:56,height:56,child:galleryImage(c,p,height:56))),title:Text(place==null?'Алматы':displayName(place)),subtitle:Text('${p['date']?.toString().split('T').first??''}\n${p['body']}',maxLines:3,overflow:TextOverflow.ellipsis),onTap:()=>galleryDetail(c,p),trailing:const Icon(Icons.chevron_right)));
@@ -955,9 +1294,10 @@ class _CityWayState extends State<CityWay> {
     try{return GuideConfig.fromJson(Map<String,dynamic>.from(jsonDecode(prefs.getString('guide_config')??'{}') as Map));}catch(_){return const GuideConfig();}
   }
   Future<void> openGuide(BuildContext c) async {
-    final selection=await Navigator.of(c).push<GuideSelection>(MaterialPageRoute(builder:(_)=>GuideScreen(
-      catalog:places.map((p)=>GuideOption(p.id,displayName(p),p.category,p.point,favorite:favorites.contains(p.id),visited:visited.contains(p.id))).toList(),
-      origin:gps??center,hasGps:gps!=null,initialInterests:(prefs.getStringList('guide_interests')??[]).toSet(),initialConfig:readGuideConfig())));
+    final selection=await Navigator.of(c).push<GuideSelection>(CityDetailRoute<GuideSelection>(reduced:MediaQuery.disableAnimationsOf(c),builder:(_)=>GuideScreen(
+      catalog:places.map((p)=>GuideOption(p.id,displayName(p),p.category,p.point,favorite:favorites.contains(p.id),visited:visited.contains(p.id),
+        landmark:cityStamps.any((stamp)=>stamp.id==p.id),description:p.description,address:p.address)).toList(),
+      origin:gps??center,hasGps:gps!=null,initialInterests:(prefs.getStringList('guide_interests')??[]).toSet(),initialConfig:readGuideConfig(),traveler:name)));
     if(selection==null||!mounted)return;
     if(stops.isNotEmpty&&c.mounted){final ok=await showDialog<bool>(context:c,builder:(ctx)=>AlertDialog(title:const Text('Заменить черновик?'),content:const Text('Сохранённые путеводители останутся.'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Отмена')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Заменить'))]));if(ok!=true||!mounted)return;}
     change((){stops=selection.plan.stops.map((p)=>p.id).toList();mode=RouteService.personalMode(selection.mode.name);tripDate=selection.config.tripDate;invalidate();tab=3;});
@@ -972,12 +1312,12 @@ class _CityWayState extends State<CityWay> {
     final date=await showDatePicker(context:c,initialDate:initial,firstDate:today,lastDate:last);
     if(date!=null&&mounted)change(()=>tripDate=GuideConfig.validDate(date.toIso8601String().split('T').first));
   }
-  Widget routes(BuildContext c)=>page(c,[heading(c,'Мой путеводитель',trailing:'Очистить',onTap:()=>deleteLocal(c,'черновик маршрута',(){stops.clear();tripDate=null;invalidate();})),gap(8),muted(c,'Составьте пешую прогулку или поездку на автомобиле.'),gap(12),dayHero(c),gap(12),travelTools(c),gap(8),ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.calendar_today_outlined),title:Text(tripDate??'Дата прогулки не выбрана'),onTap:()=>pickTripDate(c),trailing:tripDate==null?const Icon(Icons.chevron_right):IconButton(tooltip:'Убрать дату',onPressed:()=>change(()=>tripDate=null),icon:const Icon(Icons.close))),gap(8),SegmentedButton<RouteMode>(segments:const [ButtonSegment(value:RouteMode.walking,icon:Icon(Icons.directions_walk),label:Text('Пешком')),ButtonSegment(value:RouteMode.driving,icon:Icon(Icons.directions_car),label:Text('Авто'))],selected:{mode},onSelectionChanged:(s)=>change((){mode=s.first;invalidate();})),gap(),ClipRRect(borderRadius:BorderRadius.circular(24),child:SizedBox(height:176,child:Stack(children:[Positioned.fill(child:cityMap(c,preview:true)),Positioned(bottom:8,left:8,child:pill(c,'${routeStops.length} остановок · Алматы',color:colors(c).surface,foreground:colors(c).onSurface)),Positioned(bottom:4,right:4,child:attribution(c))]))),gap(),heading(c,'Остановки маршрута',trailing:'Добавить',onTap:()=>addStop(c)),muted(c,'Меняйте порядок остановок'),gap(12),panel(c,Column(children:[infoRow(c,Icons.my_location,'Моё местоположение',gps==null?'GPS · укажите при построении':'${gps!.latitude.toStringAsFixed(4)}, ${gps!.longitude.toStringAsFixed(4)} · старт'),if(routeStops.isNotEmpty)const Divider(),for(int i=0;i<routeStops.length;i++)... [Row(children:[CircleAvatar(radius:13,backgroundColor:purple,foregroundColor:Colors.white,child:Text('${i+1}',style:const TextStyle(fontSize:12))),const SizedBox(width:8),placeImage(routeStops[i],height:44,width:44,radius:12),const SizedBox(width:8),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(displayName(routeStops[i]),maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w700)),muted(c,routeStops[i].address.isEmpty?routeStops[i].category:routeStops[i].address,maxLines:1)])),SizedBox(width:34,child:Column(children:[IconButton(visualDensity:VisualDensity.compact,onPressed:i==0?null:()=>moveStop(i,-1),icon:const Icon(Icons.arrow_upward,size:18)),IconButton(visualDensity:VisualDensity.compact,onPressed:i==routeStops.length-1?null:()=>moveStop(i,1),icon:const Icon(Icons.arrow_downward,size:18))])),IconButton(visualDensity:VisualDensity.compact,onPressed:()=>change((){stops.remove(routeStops[i].id);invalidate();}),icon:const Icon(Icons.close,size:18))]),if(i!=routeStops.length-1)const Divider()],if(routeStops.isEmpty)...[gap(12),OutlinedButton.icon(onPressed:()=>change((){stops=highlights.map((p)=>p.id).toList();invalidate();}),icon:const Icon(Icons.auto_awesome,size:18),label:const Text('Пример: прогулка по центру'))],gap(8),SizedBox(width:double.infinity,child:OutlinedButton.icon(onPressed:()=>addStop(c),icon:const Icon(Icons.add_location_alt_outlined),label:const Text('Добавить остановку')))])),gap(),panel(c,Row(children:[const Icon(Icons.group_outlined,color:purple),const SizedBox(width:8),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Скопировать маршрут',style:TextStyle(fontWeight:FontWeight.w700)),muted(c,'Скопируйте список остановок')])),TextButton(onPressed:routeStops.isEmpty?null:()async{await Clipboard.setData(ClipboardData(text:routeStops.map((p)=>p.name).join(' → ')));if(c.mounted)notify(c,'Маршрут скопирован');},child:const Text('Поделиться'))])),gap(),gap(24),title('Сохранённые маршруты',size:22),gap(),if(savedRoutes.isEmpty)muted(c,'Пока нет сохранённых маршрутов.'),for(final r in savedRoutes)Padding(padding:const EdgeInsets.only(bottom:8),child:routeCard(c,r))],footer:Row(children:[Expanded(child:FilledButton.icon(onPressed:routing||routeStops.isEmpty?null:()=>buildRoute(c),icon:const Icon(Icons.navigation_outlined),label:Text(routing?'Расчёт…':'Начать маршрут'))),const SizedBox(width:8),roundButton(c,Icons.bookmark_border,routeStops.isEmpty?null:()=>saveRoute(c),tooltip:'Сохранить маршрут')]));
+  Widget routes(BuildContext c)=>page(c,[heading(c,'Мой путеводитель',trailing:'Очистить',onTap:()=>deleteLocal(c,'черновик маршрута',(){stops.clear();tripDate=null;invalidate();})),gap(8),muted(c,'Составьте пешую прогулку или поездку на автомобиле.'),gap(12),dayHero(c),gap(12),travelTools(c),gap(8),ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.calendar_today_outlined),title:Text(tripDate??'Дата прогулки не выбрана'),onTap:()=>pickTripDate(c),trailing:tripDate==null?const Icon(Icons.chevron_right):IconButton(tooltip:'Убрать дату',onPressed:()=>change(()=>tripDate=null),icon:const Icon(Icons.close))),gap(8),SegmentedButton<RouteMode>(segments:const [ButtonSegment(value:RouteMode.walking,icon:Icon(Icons.directions_walk),label:Text('Пешком')),ButtonSegment(value:RouteMode.driving,icon:Icon(Icons.directions_car),label:Text('Авто'))],selected:{mode},onSelectionChanged:(s)=>change((){mode=s.first;invalidate();})),gap(),ClipRRect(borderRadius:BorderRadius.circular(24),child:SizedBox(height:176,child:Stack(children:[Positioned.fill(child:cityMap(c,preview:true)),Positioned(bottom:8,left:8,child:pill(c,'${routeStops.length} остановок · Алматы',color:colors(c).surface,foreground:colors(c).onSurface)),Positioned(bottom:4,right:4,child:attribution(c))]))),gap(),heading(c,'Остановки маршрута',trailing:'Добавить',onTap:()=>addStop(c)),muted(c,'Меняйте порядок остановок'),gap(12),panel(c,Column(children:[infoRow(c,Icons.my_location,'Моё местоположение',gps==null?'GPS · укажите при построении':'${gps!.latitude.toStringAsFixed(4)}, ${gps!.longitude.toStringAsFixed(4)} · старт'),if(routeStops.isNotEmpty)const Divider(),for(int i=0;i<routeStops.length;i++)... [Row(children:[CircleAvatar(radius:13,backgroundColor:colors(c).primary,foregroundColor:colors(c).onPrimary,child:Text('${i+1}',style:const TextStyle(fontSize:12))),const SizedBox(width:8),placeImage(routeStops[i],height:44,width:44,radius:12),const SizedBox(width:8),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(displayName(routeStops[i]),maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w700)),muted(c,routeStops[i].address.isEmpty?routeStops[i].category:routeStops[i].address,maxLines:1)])),SizedBox(width:34,child:Column(children:[IconButton(visualDensity:VisualDensity.compact,onPressed:i==0?null:()=>moveStop(i,-1),icon:const Icon(Icons.arrow_upward,size:18)),IconButton(visualDensity:VisualDensity.compact,onPressed:i==routeStops.length-1?null:()=>moveStop(i,1),icon:const Icon(Icons.arrow_downward,size:18))])),IconButton(visualDensity:VisualDensity.compact,onPressed:()=>change((){stops.remove(routeStops[i].id);invalidate();}),icon:const Icon(Icons.close,size:18))]),if(i!=routeStops.length-1)const Divider()],if(routeStops.isEmpty)...[gap(12),OutlinedButton.icon(onPressed:()=>change((){stops=highlights.map((p)=>p.id).toList();invalidate();}),icon:const Icon(Icons.auto_awesome,size:18),label:const Text('Пример: прогулка по центру'))],gap(8),SizedBox(width:double.infinity,child:OutlinedButton.icon(onPressed:()=>addStop(c),icon:const Icon(Icons.add_location_alt_outlined),label:const Text('Добавить остановку')))])),gap(),panel(c,Row(children:[Icon(Icons.group_outlined,color:colors(c).primary),const SizedBox(width:8),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Скопировать маршрут',style:TextStyle(fontWeight:FontWeight.w700)),muted(c,'Скопируйте список остановок')])),TextButton(onPressed:routeStops.isEmpty?null:()async{await Clipboard.setData(ClipboardData(text:routeStops.map((p)=>p.name).join(' → ')));if(c.mounted)notify(c,'Маршрут скопирован');},child:const Text('Поделиться'))])),gap(),gap(24),title('Сохранённые маршруты',size:22),gap(),if(savedRoutes.isEmpty)muted(c,'Пока нет сохранённых маршрутов.'),for(final r in savedRoutes)Padding(padding:const EdgeInsets.only(bottom:8),child:routeCard(c,r))],footer:Row(children:[Expanded(child:FilledButton.icon(onPressed:routing||routeStops.isEmpty?null:()=>buildRoute(c),icon:const Icon(Icons.navigation_outlined),label:Text(routing?'Расчёт…':'Начать маршрут'))),const SizedBox(width:8),roundButton(c,Icons.bookmark_border,routeStops.isEmpty?null:()=>saveRoute(c),tooltip:'Сохранить маршрут')]));
   Widget routeCard(BuildContext c,Map<String,dynamic> r){
     final ids=(r['stops'] as List? ?? []).whereType<String>().toList();
     final savedMode=RouteService.personalMode(r['mode']);
     final date=GuideConfig.validDate(r['tripDate']);
-    return panel(c,ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.alt_route,color:purple),
+    return panel(c,ListTile(contentPadding:EdgeInsets.zero,leading:Icon(Icons.alt_route,color:colors(c).primary),
       title:Text(r['name'].toString(),style:const TextStyle(fontWeight:FontWeight.w700)),
       subtitle:Text('${ids.length} остановок · ${transportName(savedMode)}${date==null?'':'\n$date'}'),
       onTap:()=>openSavedTrip(r),
@@ -995,7 +1335,7 @@ class _CityWayState extends State<CityWay> {
     final titles=['Новичок','Любопытный','Горожанин','Исследователь','Знаток','Путешественник','Следопыт','Эксперт','Амбассадор','Легенда города'];
     return panel(c,Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Row(children:[CircleAvatar(radius:24,backgroundColor:colors(c).primaryContainer,foregroundColor:colors(c).onPrimaryContainer,child:const Icon(Icons.emoji_events_outlined,size:27)),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[muted(c,'Уровень $level из 10'),title(titles[level-1],size:22)])),Text('$count / $next',style:TextStyle(color:colors(c).primary,fontWeight:FontWeight.w800))]),
-      gap(12),ClipRRect(borderRadius:BorderRadius.circular(20),child:LinearProgressIndicator(value:fraction,minHeight:9)),gap(8),muted(c,level==10?'Максимальный уровень':'До следующего уровня: ${next-count} мест'),
+      gap(12),ClipRRect(borderRadius:BorderRadius.circular(20),child:TweenAnimationBuilder<double>(tween:Tween<double>(begin:0,end:fraction),duration:MediaQuery.disableAnimationsOf(c)?Duration.zero:const Duration(milliseconds:650),curve:Curves.easeOutCubic,builder:(_,value,__)=>LinearProgressIndicator(value:value,minHeight:9))),gap(8),muted(c,level==10?'Максимальный уровень':'До следующего уровня: ${next-count} мест'),
       gap(14),Wrap(spacing:8,runSpacing:8,children:[
         achievement(c,Icons.flag_outlined,'Первое место',count>=1),
         achievement(c,Icons.park_outlined,'10 мест',count>=10),
@@ -1024,9 +1364,53 @@ class _CityWayState extends State<CityWay> {
   }
   void openVisitHistory(BuildContext c){final history=visitHistory;Navigator.of(c).push(MaterialPageRoute<void>(builder:(ctx)=>Scaffold(appBar:AppBar(title:const Text('История посещений')),body:ListView.builder(itemCount:history.length,padding:const EdgeInsets.all(16),itemBuilder:(ctx,i){final p=history[i];return ListTile(leading:categoryTile(ctx,p,size:46),title:Text(displayName(p)),subtitle:Text(visitDates[p.id]?.split('T').first??'Дата не сохранена'),trailing:const Icon(Icons.chevron_right),onTap:()=>detail(ctx,p));}))));}
   void openPersonalMap(BuildContext c)=>Navigator.of(c).push(MaterialPageRoute<void>(builder:(ctx)=>Scaffold(appBar:AppBar(title:const Text('Мои посещённые места')),body:personalMap(ctx))));
-  Widget profile(BuildContext c)=>page(c,[Column(children:[Row(children:[GestureDetector(onTap:()async{final x=await pickPhoto(c);if(x!=null)change(()=>photo=x);},child:Container(padding:const EdgeInsets.all(2),decoration:BoxDecoration(shape:BoxShape.circle,border:Border.all(color:colors(c).primary,width:2)),child:avatar(c,size:76))),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[title(name,size:24),gap(4),muted(c,'Алматы · личный профиль'),gap(4),muted(c,'Исследую город и сохраняю впечатления.')])),IconButton(onPressed:()=>editName(c),icon:const Icon(Icons.settings_outlined),tooltip:'Изменить имя')]),gap(16),Row(children:[Expanded(child:panel(c,stat(c,'${visited.length}','Места'),radius:16,padding:const EdgeInsets.all(8))),const SizedBox(width:8),Expanded(child:panel(c,stat(c,'${savedRoutes.length}','Маршруты'),radius:16,padding:const EdgeInsets.all(8))),const SizedBox(width:8),Expanded(child:panel(c,stat(c,'${posts.length}','Записи'),radius:16,padding:const EdgeInsets.all(8)))])]),gap(18),collectionShortcut(c),gap(12),travelTools(c),gap(12),monthlyChallenge(c),gap(16),journeyProgress(c),gap(16),visitBreakdown(c),gap(24),heading(c,'Личная карта города',trailing:'Открыть',onTap:()=>openPersonalMap(c)),gap(8),InkWell(onTap:()=>openPersonalMap(c),child:ClipRRect(borderRadius:BorderRadius.circular(24),child:SizedBox(height:144,child:Stack(children:[Positioned.fill(child:IgnorePointer(child:personalMap(c))),Positioned(bottom:12,left:12,child:pill(c,'Открыто ${visited.length} локаций',color:colors(c).surface,foreground:colors(c).onSurface))])))),gap(20),horizontalChips([for(int i=0;i<4;i++)CityChip(label:['Фотодневник','Избранное','Маршруты','Отзывы'][i],selected:profileSection==i,onTap:()=>setState(()=>profileSection=i))]),gap(10),if(profileSection==0)...[panel(c,Column(children:[ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.photo_library_outlined),title:const Text('Моя галерея'),subtitle:Text('${posts.length} личных записей'),trailing:const Icon(Icons.chevron_right),onTap:()=>setState(()=>tab=2)),if(posts.isNotEmpty)SizedBox(height:100,child:ListView.separated(scrollDirection:Axis.horizontal,itemCount:min(posts.length,6),separatorBuilder:(_,__)=>const SizedBox(width:8),itemBuilder:(ctx,i)=>InkWell(onTap:()=>galleryDetail(c,posts[i]),child:ClipRRect(borderRadius:BorderRadius.circular(12),child:SizedBox(width:100,child:galleryImage(c,posts[i],height:100))))))])),TextButton.icon(onPressed:()=>postDialog(c),icon:const Icon(Icons.add_a_photo_outlined),label:const Text('Добавить запись'))],if(profileSection==1)...[if(favorites.isEmpty)muted(c,'Добавляйте места в избранное.'),for(final p in places.where((p)=>favorites.contains(p.id)))Padding(padding:const EdgeInsets.only(bottom:8),child:placeCard(c,p))],if(profileSection==2)...[if(savedRoutes.isEmpty)muted(c,'Пока нет сохранённых маршрутов.'),for(final r in savedRoutes)Padding(padding:const EdgeInsets.only(bottom:8),child:routeCard(c,r))],if(profileSection==3)...[if(reviews.isEmpty)muted(c,'Вы пока не оставили отзывов.'),for(final r in reviews)Padding(padding:const EdgeInsets.only(bottom:10),child:personalReviewCard(c,r,showPlace:true))],gap(20),title('История посещений',size:22),gap(),if(visited.isEmpty)muted(c,'Отмечайте посещения на страницах мест.'),for(final p in visitHistory.take(10))Padding(padding:const EdgeInsets.only(bottom:8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[muted(c,visitDates[p.id]?.split('T').first??'Дата не сохранена'),placeCard(c,p)])),if(visitHistory.length>10)TextButton(onPressed:()=>openVisitHistory(c),child:const Text('Вся история посещений')),gap(),panel(c,ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.interests_outlined),title:const Text('Мои интересы'),subtitle:const Text('Настроить рекомендации'),trailing:const Icon(Icons.chevron_right),onTap:()=>editInterests(c))),gap(8),panel(c,ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.backup_outlined),title:const Text('Резервные копии'),subtitle:const Text('Сохранить и восстановить личные данные'),trailing:const Icon(Icons.chevron_right),onTap:()=>openBackups(c))),gap(8),panel(c,SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Тёмная тема'),value:dark,onChanged:(v)=>change(()=>dark=v))),TextButton(onPressed:()=>launchUrl(Uri.parse('https://www.openstreetmap.org/copyright')),child:const Text('© OpenStreetMap contributors'))]);
-  Widget personalMap(BuildContext c){final points=places.where((p)=>visited.contains(p.id)).toList();return Stack(children:[Positioned.fill(child:FlutterMap(key:ValueKey('personal-${visited.join(',')}'),options:MapOptions(initialCenter:points.isEmpty?center:points.first.point,initialZoom:12,initialCameraFit:points.length>1?CameraFit.coordinates(coordinates:points.map((p)=>p.point).toList(),padding:const EdgeInsets.all(25),maxZoom:15):null),children:[ColorFiltered(colorFilter:ColorFilter.matrix(dark?darkMapMatrix:lightMapMatrix),child:TileLayer(urlTemplate:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',userAgentPackageName:'kz.cityway.cityway')),MarkerLayer(markers:[for(final p in points)Marker(point:p.point,width:24,height:24,child:const CircleAvatar(backgroundColor:purple,child:Icon(Icons.check,size:15,color:Colors.white)))])])),Positioned(right:5,bottom:3,child:attribution(c))]);}
-  Widget stat(BuildContext c,String n,String label)=>Column(children:[Text(n,style:CityFonts.mono(fontSize:24,fontWeight:FontWeight.w600,color:colors(c).primary)),muted(c,label)]);
+  Widget profileHeader(BuildContext c){
+    final scheme=colors(c);
+    final count=visited.length;
+    const thresholds=[0,3,7,12,20,30,45,60,80,100];
+    const titles=['Новичок','Любопытный','Горожанин','Исследователь','Знаток','Путешественник','Следопыт','Эксперт','Амбассадор','Легенда города'];
+    final level=thresholds.lastIndexWhere((v)=>count>=v)+1;
+    final next=level==10?100:thresholds[level];
+    final fraction=level==10?1.0:((count-thresholds[level-1])/(next-thresholds[level-1])).clamp(0.0,1.0).toDouble();
+    final badge=reward(displayedReward('badge'));
+    return CityReveal(child:Container(
+      padding:const EdgeInsets.all(20),
+      decoration:BoxDecoration(
+        borderRadius:BorderRadius.circular(28),
+        gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,
+          colors:[Color.lerp(scheme.primary,Colors.black,.45)!,Color.lerp(scheme.primary,Colors.black,.22)!]),
+        boxShadow:[BoxShadow(color:scheme.primary.withValues(alpha:.16),blurRadius:20,offset:const Offset(0,8))]),
+      child:Column(children:[
+        Row(children:[
+          const Icon(Icons.explore_outlined,color:Colors.white70,size:20),
+          const SizedBox(width:6),const Expanded(child:Text('ПУТЕШЕСТВЕННИК',style:TextStyle(color:Colors.white70,fontSize:10,letterSpacing:1.3,fontWeight:FontWeight.w800))),
+          IconButton(onPressed:()=>editName(c),icon:const Icon(Icons.edit_outlined,color:Colors.white),tooltip:'Изменить имя'),
+        ]),
+        Stack(alignment:Alignment.bottomRight,children:[
+          framedAvatar(c,size:92),
+          Material(color:Colors.white,shape:const CircleBorder(),child:InkWell(customBorder:const CircleBorder(),
+            onTap:()async{final x=await pickPhoto(c);if(mounted&&x!=null)change(()=>photo=x);},
+            child:Padding(padding:const EdgeInsets.all(9),child:Icon(Icons.camera_alt_outlined,size:18,color:Color.lerp(scheme.primary,Colors.black,.35))))),
+        ]),
+        gap(10),pill(c,'Уровень $level',color:const Color(0xffe8bc68),foreground:const Color(0xff3b2800),icon:Icons.workspace_premium_outlined),
+        gap(8),Text(name,textAlign:TextAlign.center,style:CityFonts.editorial(fontSize:30,color:Colors.white,height:1.15)),
+        gap(5),Text('${titles[level-1]} · Алматы',style:const TextStyle(color:Colors.white70,fontSize:13)),
+        if(badge!=null)...[gap(8),pill(c,badge.name,color:Colors.white24,foreground:Colors.white,icon:switch(badge.id){'photographer'=>Icons.camera_alt_outlined,'wanderer'=>Icons.hiking,'legend'=>Icons.emoji_events_rounded,_=>Icons.explore_rounded})],
+        gap(20),Row(children:[Expanded(child:Text(level==10?'Максимальный уровень':'До следующего уровня: ${next-count} мест',style:const TextStyle(color:Colors.white70,fontSize:12))),Text('$count / $next',style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w700,fontSize:12))]),
+        gap(8),TweenAnimationBuilder<double>(tween:Tween(begin:0,end:fraction),duration:cityDuration(c,600),curve:Curves.easeOutCubic,
+          builder:(_,v,__)=>LinearProgressIndicator(value:v,minHeight:7,borderRadius:BorderRadius.circular(12),backgroundColor:Colors.white24,color:const Color(0xffe8bc68))),
+      ])));
+  }
+  Widget profileStats(BuildContext c)=>Row(children:[
+    Expanded(child:InkWell(onTap:()=>openVisitHistory(c),borderRadius:BorderRadius.circular(16),child:panel(c,stat(c,'${visited.length}','Места'),radius:16,padding:const EdgeInsets.all(8)))),
+    const SizedBox(width:8),
+    Expanded(child:InkWell(onTap:()=>setState(()=>profileSection=2),borderRadius:BorderRadius.circular(16),child:panel(c,stat(c,'${savedRoutes.length}','Маршруты'),radius:16,padding:const EdgeInsets.all(8)))),
+    const SizedBox(width:8),
+    Expanded(child:InkWell(onTap:()=>setState(()=>tab=2),borderRadius:BorderRadius.circular(16),child:panel(c,stat(c,'${posts.length}','Записи'),radius:16,padding:const EdgeInsets.all(8)))),
+  ]);
+  Widget profile(BuildContext c)=>page(c,[profileHeader(c),gap(12),profileStats(c),gap(12),discoveryRewards(c),gap(18),walletCard(c),gap(12),journeyProgress(c),gap(12),collectionShortcut(c),gap(12),travelTools(c),gap(12),monthlyChallenge(c),gap(16),visitBreakdown(c),gap(24),heading(c,'Личная карта города',trailing:'Открыть',onTap:()=>openPersonalMap(c)),gap(8),InkWell(onTap:()=>openPersonalMap(c),child:ClipRRect(borderRadius:BorderRadius.circular(24),child:SizedBox(height:144,child:Stack(children:[Positioned.fill(child:IgnorePointer(child:personalMap(c))),Positioned(bottom:12,left:12,child:pill(c,'Открыто ${visited.length} локаций',color:colors(c).surface,foreground:colors(c).onSurface))])))),gap(20),horizontalChips([for(int i=0;i<4;i++)CityChip(label:['Фотодневник','Избранное','Маршруты','Отзывы'][i],selected:profileSection==i,onTap:()=>setState(()=>profileSection=i))]),gap(10),if(profileSection==0)...[panel(c,Column(children:[ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.photo_library_outlined),title:const Text('Моя галерея'),subtitle:Text('${posts.length} личных записей'),trailing:const Icon(Icons.chevron_right),onTap:()=>setState(()=>tab=2)),if(posts.isNotEmpty)SizedBox(height:100,child:ListView.separated(scrollDirection:Axis.horizontal,itemCount:min(posts.length,6),separatorBuilder:(_,__)=>const SizedBox(width:8),itemBuilder:(ctx,i)=>InkWell(onTap:()=>galleryDetail(c,posts[i]),child:ClipRRect(borderRadius:BorderRadius.circular(12),child:SizedBox(width:100,child:galleryImage(c,posts[i],height:100))))))])),TextButton.icon(onPressed:()=>postDialog(c),icon:const Icon(Icons.add_a_photo_outlined),label:const Text('Добавить запись'))],if(profileSection==1)...[if(favorites.isEmpty)muted(c,'Добавляйте места в избранное.'),for(final p in places.where((p)=>favorites.contains(p.id)))Padding(padding:const EdgeInsets.only(bottom:8),child:placeCard(c,p))],if(profileSection==2)...[if(savedRoutes.isEmpty)muted(c,'Пока нет сохранённых маршрутов.'),for(final r in savedRoutes)Padding(padding:const EdgeInsets.only(bottom:8),child:routeCard(c,r))],if(profileSection==3)...[if(reviews.isEmpty)muted(c,'Вы пока не оставили отзывов.'),for(final r in reviews)Padding(padding:const EdgeInsets.only(bottom:10),child:personalReviewCard(c,r,showPlace:true))],gap(20),title('История посещений',size:22),gap(),if(visited.isEmpty)muted(c,'Отмечайте посещения на страницах мест.'),for(final p in visitHistory.take(10))Padding(padding:const EdgeInsets.only(bottom:8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[muted(c,visitDates[p.id]?.split('T').first??'Дата не сохранена'),placeCard(c,p)])),if(visitHistory.length>10)TextButton(onPressed:()=>openVisitHistory(c),child:const Text('Вся история посещений')),gap(),panel(c,ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.interests_outlined),title:const Text('Мои интересы'),subtitle:const Text('Настроить рекомендации'),trailing:const Icon(Icons.chevron_right),onTap:()=>editInterests(c))),gap(8),panel(c,ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.backup_outlined),title:const Text('Резервные копии'),subtitle:const Text('Сохранить и восстановить личные данные'),trailing:const Icon(Icons.chevron_right),onTap:()=>openBackups(c))),gap(8),panel(c,SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Тёмная тема'),value:dark,onChanged:(v)=>change(()=>dark=v))),TextButton(onPressed:()=>launchUrl(Uri.parse('https://www.openstreetmap.org/copyright')),child:const Text('© OpenStreetMap contributors'))],controller:profileScroll);
+  Widget personalMap(BuildContext c){final points=places.where((p)=>visited.contains(p.id)).toList();return Stack(children:[Positioned.fill(child:FlutterMap(key:ValueKey('personal-${visited.join(',')}'),options:MapOptions(initialCenter:points.isEmpty?center:points.first.point,initialZoom:12,initialCameraFit:points.length>1?CameraFit.coordinates(coordinates:points.map((p)=>p.point).toList(),padding:const EdgeInsets.all(25),maxZoom:15):null),children:[ColorFiltered(colorFilter:ColorFilter.matrix(dark?darkMapMatrix:lightMapMatrix),child:TileLayer(urlTemplate:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',userAgentPackageName:'kz.cityway.cityway')),MarkerLayer(markers:[for(final p in points)Marker(point:p.point,width:24,height:24,child:CircleAvatar(backgroundColor:colors(c).primary,child:Icon(Icons.check,size:15,color:colors(c).onPrimary)))])])),Positioned(right:5,bottom:3,child:attribution(c))]);}
+  Widget stat(BuildContext c,String n,String label)=>Column(children:[CityCount(value:int.tryParse(n)??0,style:CityFonts.mono(fontSize:24,fontWeight:FontWeight.w600,color:colors(c).primary)),muted(c,label)]);
 }
 
 class _StopPicker extends StatefulWidget{
