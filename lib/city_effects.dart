@@ -116,9 +116,10 @@ class CityDetailRoute<T> extends PageRouteBuilder<T> {
 
 /// One short animation for the selected marker, not thousands of map points.
 class CitySelectedPin extends StatelessWidget {
-  const CitySelectedPin({super.key, required this.child});
+  const CitySelectedPin({super.key, required this.child, this.animate = true});
   final Widget child;
-  @override Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+  final bool animate;
+  @override Widget build(BuildContext context) => !animate ? child : TweenAnimationBuilder<double>(
     duration: cityDuration(context, 320),
     tween: Tween(begin: .8, end: 1),
     curve: Curves.easeOutBack,
@@ -172,4 +173,46 @@ class CityCount extends StatelessWidget {
     tween: Tween(begin: 0, end: value.toDouble()),
     builder: (_, n, __) => Text(n.round().toString(), style: style),
   );
+}
+
+/// Animated brand screen that disappears once its one-shot timeline completes.
+class CitySplash extends StatelessWidget {
+  const CitySplash({super.key});
+  @override Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return const SizedBox.shrink();
+    final c = Theme.of(context).colorScheme;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 1100),
+      builder: (_, t, __) {
+        if (t >= 1) return const SizedBox.shrink();
+        final opacity = t < .65 ? 1.0 : ((1-t)/.35).clamp(0.0,1.0).toDouble();
+        final scale = .84 + .16 * Curves.easeOutCubic.transform((t*2).clamp(0.0,1.0).toDouble());
+        return IgnorePointer(child: ExcludeSemantics(child: Opacity(
+          opacity: opacity,
+          child: DecoratedBox(
+            decoration: BoxDecoration(gradient: LinearGradient(
+              begin: Alignment.topLeft, end: Alignment.bottomRight,
+              colors: [c.primaryContainer,c.surface,c.surfaceContainerLow])),
+            child: Center(child: Transform.scale(scale: scale,child: Column(
+              mainAxisSize: MainAxisSize.min,children: [
+                Container(width: 86,height: 86,
+                  decoration: BoxDecoration(color:c.primary,
+                    borderRadius: BorderRadius.circular(27),
+                    boxShadow: [BoxShadow(color:c.primary.withValues(alpha:.25),
+                      blurRadius: 26,offset: const Offset(0,10))]),
+                  child: Icon(Icons.explore_rounded,size:54,color:c.onPrimary)),
+                const SizedBox(height:18),
+                Text('CityWay',style:TextStyle(fontSize:36,fontWeight:FontWeight.w900,
+                  color:c.onSurface,letterSpacing:-1.3)),
+                const SizedBox(height:6),
+                Text('АЛМАТЫ · ТВОЙ ГОРОД',style:TextStyle(fontSize:11,
+                  fontWeight:FontWeight.w700,letterSpacing:2,color:c.primary)),
+              ],
+            ))),
+          ),
+        )));
+      },
+    );
+  }
 }
