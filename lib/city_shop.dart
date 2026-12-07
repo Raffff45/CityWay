@@ -23,6 +23,8 @@ class CityShop extends StatefulWidget {
 }
 class _CityShopState extends State<CityShop>{
   String filter='theme';
+  bool inventory=false;
+  String query='';
   CityWallet get wallet=>widget.wallet;
 
   void act(CityReward item) async {
@@ -50,7 +52,7 @@ class _CityShopState extends State<CityShop>{
 
   @override Widget build(BuildContext context){
     final c=Theme.of(context).colorScheme;
-    final items=cityRewards.where((r)=>r.kind==filter);
+    final items=cityRewards.where((r)=>(inventory?wallet.owned.contains(r.id):r.kind==filter)&&r.name.toLowerCase().contains(query.trim().toLowerCase())).toList();
     return Scaffold(appBar:AppBar(title:const Text('Магазин CityWay')),
       body:SafeArea(child:Center(child:ConstrainedBox(
         constraints:const BoxConstraints(maxWidth:560),
@@ -70,13 +72,18 @@ class _CityShopState extends State<CityShop>{
           const SizedBox(height:20),
           Text('Сделай CityWay своим',style:TextStyle(fontSize:24,fontWeight:FontWeight.w800,color:c.onSurface)),
           const SizedBox(height:8),
-          Wrap(spacing:8,runSpacing:6,children:[
+          SegmentedButton<bool>(segments:[const ButtonSegment(value:false,icon:Icon(Icons.storefront_outlined),label:Text('Магазин')),ButtonSegment(value:true,icon:const Icon(Icons.inventory_2_outlined),label:Text('Моё · ${wallet.owned.length}'))],selected:{inventory},onSelectionChanged:(v)=>setState(()=>inventory=v.first)),
+          const SizedBox(height:10),
+          TextField(onChanged:(v)=>setState(()=>query=v),decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Поиск предметов')),
+          const SizedBox(height:10),
+          if(!inventory)Wrap(spacing:8,runSpacing:6,children:[
             for(final t in const [('theme','Темы'),('frame','Рамки'),('badge','Значки')])
               ChoiceChip(label:Text(t.$2),selected:filter==t.$1,onSelected:(_)=>setState(()=>filter=t.$1)),
           ]),
           const SizedBox(height:12),
           Text('Примерь любой предмет бесплатно прямо в приложении.',style:TextStyle(color:c.onSurfaceVariant,fontSize:13)),
           const SizedBox(height:12),
+          if(items.isEmpty)Padding(padding:const EdgeInsets.all(16),child:Text(inventory&&wallet.owned.isEmpty?'Твоя коллекция пока пуста. Купи первый предмет в магазине.':'Ничего не найдено.')),
           for(final item in items)Padding(padding:const EdgeInsets.only(bottom:10),child:rewardCard(c,item)),
           const SizedBox(height:12),
           Text('Как заработать?',style:TextStyle(fontSize:21,fontWeight:FontWeight.w800,color:c.onSurface)),
@@ -112,7 +119,8 @@ class _CityShopState extends State<CityShop>{
         Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           Text(item.name,style:const TextStyle(fontSize:16,fontWeight:FontWeight.w800)),
           const SizedBox(height:3),Text(item.description,style:TextStyle(fontSize:12,color:c.onSurfaceVariant)),
-          if(active)Text('Активно',style:TextStyle(color:c.primary,fontSize:11,fontWeight:FontWeight.w800)),
+          if(owned)Text(active?'Активно':'В коллекции',style:TextStyle(color:c.primary,fontSize:11,fontWeight:FontWeight.w800)),
+          if(!owned&&wallet.balance<item.price)Text('Не хватает ${item.price-wallet.balance} монет',style:TextStyle(fontSize:11,color:c.onSurfaceVariant)),
           const SizedBox(height:6),
           Wrap(spacing:6,runSpacing:4,children:[OutlinedButton.icon(onPressed:()=>Navigator.pop(context,item),icon:const Icon(Icons.visibility_outlined,size:17),label:const Text('Примерить')),FilledButton.tonal(
             onPressed:owned||wallet.balance>=item.price?()=>act(item):null,
