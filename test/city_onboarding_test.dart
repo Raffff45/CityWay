@@ -25,4 +25,27 @@ void main(){
     await tester.tap(find.byKey(const ValueKey('onboarding-next')));await tester.pumpAndSettle();
     expect(name,'Raf');
   });
+
+  testWidgets('four intro chapters lead to the existing local profile',(tester)async{
+    String? name;
+    await tester.pumpWidget(MaterialApp(home:CityOnboarding(onFinish:(n,i){name=n;})));
+    await tester.pumpAndSettle();
+    final next=find.byKey(const ValueKey('onboarding-next'));
+    for(var i=0;i<3;i++){
+      await tester.tap(next);
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Исследуй город.\nСобирай награды.'),findsOneWidget);
+    expect(name,isNull);
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    final input=find.byKey(const ValueKey('onboarding-name'));
+    expect(input,findsOneWidget);
+    expect(tester.widget<FilledButton>(next).onPressed,isNull);
+    await tester.enterText(input,'Raf');
+    await tester.pumpAndSettle();
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(name,'Raf');
+  });
 }
