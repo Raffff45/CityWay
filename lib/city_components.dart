@@ -58,7 +58,10 @@ class _CityTabMotionState extends State<CityTabMotion>
 
   @override
   Widget build(BuildContext context) {
-    final stack = IndexedStack(index: widget.index, children: widget.children);
+    final stack = IndexedStack(index: widget.index, children: [
+      for (int i = 0; i < widget.children.length; i++)
+        TickerMode(enabled: i == widget.index, child: widget.children[i]),
+    ]);
     return FadeTransition(
       opacity: _fade,
       child: SlideTransition(position: _slide, child: stack),
