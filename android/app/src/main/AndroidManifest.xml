@@ -5,7 +5,7 @@
     <application
         android:label="CityWay"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@drawable/cityway_logo">
         <activity
             android:name=".MainActivity"
             android:exported="true"
