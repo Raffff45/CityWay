@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import '../lib/catalog_service.dart';
 import '../lib/osm_catalog.dart';
+import '../lib/catalog.dart';
 
 String dartJson(Object value)=>const JsonEncoder.withIndent('  ').convert(value).replaceAll(r'$',r'\$');
 
@@ -16,14 +17,18 @@ Future<void> main()async{
     if(result.places.isEmpty)throw StateError('No new source records; original catalog preserved.');
     final merged=<String,Map<String,dynamic>>{
       for(final item in preloadedOsmCatalog)item['id'] as String:item,
-      for(final item in result.places)item['id'] as String:item,
     };
+    final maxOsm=CatalogService.limit-(initialCatalog.length-preloadedOsmCatalog.length);
+    for(final item in result.places){
+      final id=item['id'] as String;
+      if(merged.containsKey(id)||merged.length<maxOsm)merged[id]=item;
+    }
     final items=merged.values.toList()..sort((a,b)=>(a['name'] as String).compareTo(b['name'] as String));
     final backup=File('${generated.path}.preload.bak');
     generated.copySync(backup.path);
     final tmp=File('${generated.path}.tmp');
     tmp.writeAsStringSync('// OpenStreetMap contributors. ODbL 1.0. https://www.openstreetmap.org/copyright\n// Imported ${DateTime.now().toUtc().toIso8601String()}\nconst preloadedOsmCatalog = <Map<String, dynamic>>${dartJson(items)};\n',flush:true);
     tmp.renameSync(generated.path);
-    stdout.writeln('Bundled places: ${items.length}; completed regions: ${result.completed}/4. Existing IDs preserved.');
+    stdout.writeln('Bundled places: ${items.length}; completed regions: ${result.completed}/${CatalogService.tileCount}. Existing IDs preserved.');
   }catch(e){stderr.writeln('Import failed: $e');exitCode=1;}
 }
