@@ -57,7 +57,7 @@ class _CityMissionsScreenState extends State<CityMissionsScreen> {
           const SizedBox(height:6),
           Text('Получено $completed из ${cityMissions.length} наград',style:TextStyle(color:c.onSurfaceVariant)),
           const SizedBox(height:12),
-          for(final m in cityMissions)Padding(padding:const EdgeInsets.only(bottom:10),child:missionCard(c,m,now)),
+          for(final m in cityMissions)Padding(padding:const EdgeInsets.only(bottom:10),child:CityStagger(index:cityMissions.indexOf(m),child:missionCard(c,m,now))),
           Text('Задания обновляются по местному календарю. Повторные отметки, удаление и повторное добавление старых действий не дают новую награду.',style:TextStyle(color:c.onSurfaceVariant,fontSize:12)),
         ])))));
   }
