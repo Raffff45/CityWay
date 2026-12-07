@@ -7,11 +7,11 @@ const cityInk = Color(0xff192033);
 
 ThemeData cityTheme(bool dark) {
   final primary = dark ? const Color(0xffb3a8ff) : cityViolet;
-  final ground = dark ? cityInk : const Color(0xfff5f6fb);
+  final ground = dark ? cityInk : const Color(0xfff7f7fc);
   final surface = dark ? const Color(0xff23283a) : Colors.white;
   final text = dark ? const Color(0xfff5f6fa) : cityInk;
   final muted = dark ? const Color(0xffa6aac2) : const Color(0xff595e72);
-  final line = dark ? const Color(0xff2b3042) : const Color(0xffe2e4ee);
+  final line = dark ? const Color(0xff2b3042) : const Color(0xffe5e3ef);
   final scheme = ColorScheme.fromSeed(seedColor: primary, brightness: dark ? Brightness.dark : Brightness.light).copyWith(
     primary: primary, onPrimary: dark ? const Color(0xff150067) : Colors.white,
     surface: surface, onSurface: text, onSurfaceVariant: muted, outlineVariant: line,
@@ -21,16 +21,18 @@ ThemeData cityTheme(bool dark) {
   );
   return ThemeData(useMaterial3: true, colorScheme: scheme, scaffoldBackgroundColor: ground,
     pageTransitionsTheme:const PageTransitionsTheme(builders:{TargetPlatform.android:FadeUpwardsPageTransitionsBuilder(),TargetPlatform.windows:FadeUpwardsPageTransitionsBuilder(),TargetPlatform.linux:FadeUpwardsPageTransitionsBuilder()}),
-    dividerColor: line, appBarTheme: AppBarTheme(backgroundColor: ground, foregroundColor: text, elevation: 0),
+    dividerColor: line, appBarTheme: AppBarTheme(backgroundColor: ground, foregroundColor: text, elevation: 0, scrolledUnderElevation: 0, centerTitle: true),
+    dialogTheme: DialogThemeData(backgroundColor: surface, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26))),
+    progressIndicatorTheme: ProgressIndicatorThemeData(color: primary, linearTrackColor: scheme.primaryContainer),
     materialTapTargetSize: MaterialTapTargetSize.padded,
-    navigationBarTheme: NavigationBarThemeData(height: 70, elevation: 0, backgroundColor: surface, indicatorColor: scheme.primaryContainer, labelTextStyle: WidgetStateProperty.all(const TextStyle(fontSize: 11, fontWeight: FontWeight.w700))),
-    snackBarTheme: SnackBarThemeData(behavior:SnackBarBehavior.floating,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16))),
+    navigationBarTheme: NavigationBarThemeData(height: 72, elevation: 0, backgroundColor: surface, indicatorShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)), indicatorColor: scheme.primaryContainer, labelTextStyle: WidgetStateProperty.all(const TextStyle(fontSize: 11, fontWeight: FontWeight.w700))),
+    snackBarTheme: SnackBarThemeData(behavior:SnackBarBehavior.floating,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18))),
     cardTheme:CardThemeData(color:surface,elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20),side:BorderSide(color:line))),
     bottomSheetTheme: BottomSheetThemeData(backgroundColor: surface, showDragHandle: true, shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28)))),
-    textTheme: CityFonts.bodyTheme(TextTheme(bodyMedium: TextStyle(fontSize: 14, color: text, height: 1.42), bodySmall: TextStyle(fontSize: 12, color: muted, height: 1.35), titleMedium: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: text), headlineSmall: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: text, letterSpacing: -.25))),
+    textTheme: CityFonts.bodyTheme(TextTheme(bodyMedium: TextStyle(fontSize: 14, color: text, height: 1.42), bodySmall: TextStyle(fontSize: 12, color: muted, height: 1.35), titleMedium: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: text), headlineSmall: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: text, letterSpacing: -.45))),
     filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(minimumSize: const Size(0,48), padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10), textStyle: const TextStyle(fontSize: 14,fontWeight: FontWeight.w700), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)))),
     outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(minimumSize: const Size(0,44), side: BorderSide(color: line), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)))),
-    inputDecorationTheme: InputDecorationTheme(filled: true, fillColor: surface, isDense: true, contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12), border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide(color: line)), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide(color: line))),
+    inputDecorationTheme: InputDecorationTheme(filled: true, fillColor: surface, isDense: true, contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12), border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide(color: line)), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide(color: line)), focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide(color: primary, width: 1.7))),
     chipTheme: ChipThemeData(backgroundColor: surface, selectedColor: primary, side: BorderSide(color: line), shape: const StadiumBorder(), showCheckmark: false, labelStyle: TextStyle(fontSize: 12,color: text,fontWeight: FontWeight.w700), secondaryLabelStyle: TextStyle(color: scheme.onPrimary,fontSize: 12,fontWeight: FontWeight.w700), padding: const EdgeInsets.symmetric(horizontal: 5,vertical: 1)),
   );
 }
