@@ -17,3 +17,6 @@ Fixes the invalid transition builder which prevented the 0.9.3 build. Home guide
 
 ## 0.9.5
 Removed public transit from all active CityWay screens, planning settings and routing execution. Only walking and driving remain. Legacy saved bus routes retain their stops and open in walking mode with a notice; previous guide settings normalize to walking. Transit source files remain in the repository for historical reference and existing regression tests, but the application no longer imports the transit screens/service. Road routes still use the public Valhalla service. Route details now display actual selected stops and estimated distance/time rather than an empty transit itinerary.
+
+## 0.9.6
+Adds a stable daily discovery card from real curated catalog entries, random unvisited place shortcut, four mood collections, category-colored icons, editable local interests, monthly five-place goal based on last visit dates, and gallery search reset / oldest-newest order. No new server or external service. Personal gallery and walking/driving routes preserved.

@@ -8,6 +8,26 @@ class PersonalSuggestion{
   const PersonalSuggestion(this.place,this.score,this.reason);
 }
 class PersonalService{
+  // A stable calendar-day selection independent of incoming catalog order.
+  static String? dailyPick(Iterable<String> ids,DateTime now){
+    final sorted=ids.toSet().toList()..sort();
+    if(sorted.isEmpty)return null;
+    final day=DateTime.utc(now.year,now.month,now.day).millisecondsSinceEpoch~/86400000;
+    return sorted[day%sorted.length];
+  }
+  static int monthlyPlaces(Map<String,String> dates,Set<String> visited,DateTime now){
+    final today=DateTime(now.year,now.month,now.day);
+    var count=0;
+    for(final id in visited){
+      final raw=dates[id];
+      if(raw==null)continue;
+      final date=GuideConfig.validDate(raw.split('T').first);
+      if(date==null)continue;
+      final value=DateTime.parse(date);
+      if(value.year==today.year&&value.month==today.month&&!value.isAfter(today))count++;
+    }
+    return count;
+  }
   static List<PersonalSuggestion> recommend({required List<GuideOption> catalog,
     required Set<String> interests,required Map<String,double> ratings,LatLng? origin,int limit=6}){
     final affinity=<String,double>{for(final c in interests)c:4};
