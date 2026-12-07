@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'city_wallet.dart';
 import 'city_effects.dart';
+import 'city_fonts.dart';
 
 class CityCoin extends StatelessWidget {
   const CityCoin({super.key,this.size=22});
@@ -23,7 +24,7 @@ class CityShop extends StatefulWidget {
   @override State<CityShop> createState()=>_CityShopState();
 }
 class _CityShopState extends State<CityShop>{
-  String filter='theme';
+  String filter='all';
   bool inventory=false;
   String query='';
   CityWallet get wallet=>widget.wallet;
@@ -53,11 +54,11 @@ class _CityShopState extends State<CityShop>{
 
   @override Widget build(BuildContext context){
     final c=Theme.of(context).colorScheme;
-    final items=cityRewards.where((r)=>(inventory?wallet.owned.contains(r.id):r.kind==filter)&&r.name.toLowerCase().contains(query.trim().toLowerCase())).toList();
-    return Scaffold(appBar:AppBar(title:const Text('Магазин CityWay')),
+    final items=cityRewards.where((r)=>(inventory?wallet.owned.contains(r.id):filter=='all'||r.kind==filter)&&r.name.toLowerCase().contains(query.trim().toLowerCase())).toList();
+    return Scaffold(appBar:AppBar(title:const Text('Магазин CityCoins')),
       body:SafeArea(child:Center(child:ConstrainedBox(
         constraints:const BoxConstraints(maxWidth:560),
-        child:ListView(padding:const EdgeInsets.all(16),children:[
+        child:ListView(padding:const EdgeInsets.all(20),children:[
           Container(padding:const EdgeInsets.all(22),
             decoration:BoxDecoration(borderRadius:BorderRadius.circular(28),
               gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,
@@ -78,14 +79,21 @@ class _CityShopState extends State<CityShop>{
           TextField(onChanged:(v)=>setState(()=>query=v),decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Поиск предметов')),
           const SizedBox(height:10),
           if(!inventory)Wrap(spacing:8,runSpacing:6,children:[
-            for(final t in const [('theme','Темы'),('frame','Рамки'),('badge','Значки')])
+            for(final t in const [('all','Все'),('theme','Темы'),('frame','Рамки'),('badge','Значки')])
               ChoiceChip(label:Text(t.$2),selected:filter==t.$1,onSelected:(_)=>setState(()=>filter=t.$1)),
           ]),
           const SizedBox(height:12),
           Text('Примерь любой предмет бесплатно прямо в приложении.',style:TextStyle(color:c.onSurfaceVariant,fontSize:13)),
           const SizedBox(height:12),
           if(items.isEmpty)Padding(padding:const EdgeInsets.all(16),child:Text(inventory&&wallet.owned.isEmpty?'Твоя коллекция пока пуста. Купи первый предмет в магазине.':'Ничего не найдено.')),
-          for(final item in items)Padding(key:ValueKey(item.id),padding:const EdgeInsets.only(bottom:10),child:CityStagger(index:items.indexOf(item),child:rewardCard(c,item))),
+          LayoutBuilder(builder:(context,box){
+            final columns=box.maxWidth>=310&&MediaQuery.textScalerOf(context).scale(14)<=18?2:1;
+            final width=(box.maxWidth-(columns-1)*10)/columns;
+            return Wrap(spacing:10,runSpacing:10,children:[
+              for(var i=0;i<items.length;i++)SizedBox(key:ValueKey(items[i].id),width:width,
+                child:CityStagger(index:i,child:rewardCard(c,items[i]))),
+            ]);
+          }),
           const SizedBox(height:12),
           Text('Как заработать?',style:TextStyle(fontSize:21,fontWeight:FontWeight.w800,color:c.onSurface)),
           const SizedBox(height:8),
@@ -104,31 +112,61 @@ class _CityShopState extends State<CityShop>{
       ))));
   }
 
+  Widget rewardArt(CityReward item){
+    final tint=Color(item.color);
+    final dark=Color.lerp(tint,Colors.black,.52)!;
+    final colors=LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[tint,dark]);
+    Widget art;
+    if(item.kind=='theme'){
+      art=Container(width:62,height:94,padding:const EdgeInsets.all(5),
+        decoration:BoxDecoration(color:const Color(0xff181523),borderRadius:BorderRadius.circular(12)),
+        child:Column(children:[
+          Container(height:9,width:30,decoration:BoxDecoration(color:Colors.white24,borderRadius:BorderRadius.circular(5))),
+          const SizedBox(height:5),Expanded(child:Container(decoration:BoxDecoration(color:Color.lerp(tint,Colors.white,.82),borderRadius:BorderRadius.circular(6)),
+            child:Column(children:[const SizedBox(height:6),Container(height:25,margin:const EdgeInsets.symmetric(horizontal:4),decoration:BoxDecoration(gradient:colors,borderRadius:BorderRadius.circular(5))),
+              const SizedBox(height:5),Row(children:[for(var i=0;i<2;i++)Expanded(child:Container(height:12,margin:const EdgeInsets.symmetric(horizontal:3),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(3))))]),
+              const Spacer(),Container(height:6,margin:const EdgeInsets.all(4),decoration:BoxDecoration(color:tint,borderRadius:BorderRadius.circular(5))),
+            ]))),
+        ]));
+    }else if(item.kind=='frame'){
+      final stops=switch(item.id){
+        'aurora-frame'=>[const Color(0xff38d6c1),tint,const Color(0xffe781d8)],
+        'ice-frame'=>[const Color(0xffd6fbff),tint,const Color(0xffadd8ff)],
+        'rose-frame'=>[const Color(0xffffd7c7),tint,const Color(0xfff6acb3)],
+        _=>[const Color(0xffffdf84),tint,const Color(0xfff7e1ad)],
+      };
+      art=Container(width:76,height:76,padding:const EdgeInsets.all(6),
+        decoration:BoxDecoration(shape:BoxShape.circle,gradient:LinearGradient(colors:stops,begin:Alignment.topLeft,end:Alignment.bottomRight)),
+        child:const CircleAvatar(backgroundColor:Color(0xff28243b),foregroundColor:Colors.white70,child:Icon(Icons.person,size:34)));
+    }else{
+      art=Container(width:72,height:72,decoration:BoxDecoration(shape:BoxShape.circle,color:dark,border:Border.all(color:const Color(0xffe8bc68),width:2)),
+        child:Icon(switch(item.id){'photographer'=>Icons.camera_alt_outlined,'wanderer'=>Icons.hiking,'legend'=>Icons.emoji_events_rounded,_=>Icons.explore_rounded},color:const Color(0xffffdc9c),size:38));
+    }
+    return Container(height:112,width:double.infinity,decoration:BoxDecoration(gradient:colors,borderRadius:BorderRadius.circular(16)),
+      child:Center(child:art));
+  }
   Widget rewardCard(ColorScheme c,CityReward item){
     final owned=wallet.owned.contains(item.id);
     final active=wallet.active(item.kind)==item.id;
-    final tint=Color(item.color);
-    return Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(
-      color:c.surface,border:Border.all(color:active?c.primary:c.outlineVariant),
-      borderRadius:BorderRadius.circular(22)),
-      child:Row(children:[
-        Container(width:64,height:64,decoration:BoxDecoration(
-          gradient:LinearGradient(colors:[tint,tint.withValues(alpha:.55)]),
-          borderRadius:BorderRadius.circular(18)),
-          child:Icon(switch(item.kind){'theme'=>Icons.palette_outlined,'frame'=>Icons.account_circle_outlined,_=>Icons.workspace_premium_outlined},color:Colors.white,size:32)),
-        const SizedBox(width:12),
-        Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Text(item.name,style:const TextStyle(fontSize:16,fontWeight:FontWeight.w800)),
-          const SizedBox(height:3),Text(item.description,style:TextStyle(fontSize:12,color:c.onSurfaceVariant)),
-          if(owned)Text(active?'Активно':'В коллекции',style:TextStyle(color:c.primary,fontSize:11,fontWeight:FontWeight.w800)),
-          if(!owned&&wallet.balance<item.price)Text('Не хватает ${item.price-wallet.balance} монет',style:TextStyle(fontSize:11,color:c.onSurfaceVariant)),
-          const SizedBox(height:6),
-          Wrap(spacing:6,runSpacing:4,children:[OutlinedButton.icon(onPressed:()=>Navigator.pop(context,item),icon:const Icon(Icons.visibility_outlined,size:17),label:const Text('Примерить')),FilledButton.tonal(
-            onPressed:owned||wallet.balance>=item.price?()=>act(item):null,
-            child:owned?Text(active?'Снять':'Применить'):Row(mainAxisSize:MainAxisSize.min,children:[
-              const CityCoin(size:18),const SizedBox(width:6),Text('${item.price}'),
-            ])),]),
-        ])),
+    final affordable=wallet.balance>=item.price;
+    return Container(padding:const EdgeInsets.all(10),decoration:BoxDecoration(
+      color:c.surface,border:Border.all(color:active?c.primary:c.outlineVariant.withValues(alpha:.6)),
+      borderRadius:BorderRadius.circular(20)),
+      child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        rewardArt(item),const SizedBox(height:9),
+        Text(switch(item.kind){'theme'=>'ТЕМА','frame'=>'РАМКА',_=>'ЗНАЧОК'},style:TextStyle(fontSize:10,letterSpacing:1,color:c.primary,fontWeight:FontWeight.w800)),
+        const SizedBox(height:4),
+        Text(item.name,style:const TextStyle(fontSize:15,fontWeight:FontWeight.w800)),
+        const SizedBox(height:4),Text(item.description,style:TextStyle(fontSize:12,color:c.onSurfaceVariant)),
+        const SizedBox(height:8),
+        if(owned)Text(active?'Активно':'В коллекции',style:TextStyle(color:c.primary,fontSize:12,fontWeight:FontWeight.w800))
+        else Row(children:[const CityCoin(size:19),const SizedBox(width:5),Expanded(child:Text('${item.price}',style:CityFonts.mono(fontSize:17,color:c.onSurface)))]),
+        if(!owned&&!affordable)Padding(padding:const EdgeInsets.only(top:4),child:Text('Не хватает ${item.price-wallet.balance}',style:TextStyle(fontSize:11,color:c.onSurfaceVariant))),
+        const SizedBox(height:8),
+        SizedBox(width:double.infinity,child:OutlinedButton(onPressed:()=>Navigator.pop(context,item),child:const Text('Примерить'))),
+        const SizedBox(height:4),
+        SizedBox(width:double.infinity,child:FilledButton.tonal(onPressed:owned||affordable?()=>act(item):null,
+          child:Text(owned?(active?'Снять':'Применить'):'Купить'))),
       ]));
   }
 }
