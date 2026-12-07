@@ -20,9 +20,6 @@ import 'catalog.dart';
 import 'route_service.dart';
 import 'guide_service.dart';
 import 'guide_screen.dart';
-import 'transit_service.dart';
-import 'transit_screen.dart';
-import 'journey_screen.dart';
 import 'design_assets.dart';
 import 'city_theme.dart';
 import 'local_store.dart';
@@ -74,7 +71,7 @@ class _CityWayState extends State<CityWay> {
   LocalStore get prefs=>widget.prefs;
   List<Map<String,dynamic>> readMaps(String key){try{return (jsonDecode(prefs.getString(key)??'[]') as List).map((x)=>Map<String,dynamic>.from(x as Map)).toList();}catch(_){return [];}}
   @override void initState(){super.initState();readLocal();CityFonts.load().then((ready){if(ready&&mounted)setState((){});});}
-  void readLocal(){dataRevision++;onboarded=prefs.getBool('onboarded')??false;name=prefs.getString('name')??'Путешественник';dark=prefs.getBool('dark')??false;photo=prefs.getString('avatar');mode=RouteMode.values.firstWhere((m)=>m.name==prefs.getString('mode'),orElse:()=>RouteMode.walking);places=<String,Place>{for(final p in readMaps('osm').map(Place.new)) p.id:p,for(final p in initialCatalog.map(Place.new)) p.id:p}.values.toList();placeIndex={for(final p in places)p.id:p};tripDate=GuideConfig.validDate(prefs.getString('trip_date'));try{visitDates=Map<String,String>.from(jsonDecode(prefs.getString('visit_dates')??'{}') as Map);}catch(_){visitDates={};}favorites=(prefs.getStringList('favorites')??[]).toSet();visited=(prefs.getStringList('visited')??[]).toSet();stops=prefs.getStringList('stops')??[];posts=readMaps('posts');reviews=readMaps('reviews');savedRoutes=readMaps('savedRoutes');}
+  void readLocal(){dataRevision++;onboarded=prefs.getBool('onboarded')??false;name=prefs.getString('name')??'Путешественник';dark=prefs.getBool('dark')??false;photo=prefs.getString('avatar');mode=RouteService.personalMode(prefs.getString('mode'));places=<String,Place>{for(final p in readMaps('osm').map(Place.new)) p.id:p,for(final p in initialCatalog.map(Place.new)) p.id:p}.values.toList();placeIndex={for(final p in places)p.id:p};tripDate=GuideConfig.validDate(prefs.getString('trip_date'));try{visitDates=Map<String,String>.from(jsonDecode(prefs.getString('visit_dates')??'{}') as Map);}catch(_){visitDates={};}favorites=(prefs.getStringList('favorites')??[]).toSet();visited=(prefs.getStringList('visited')??[]).toSet();stops=prefs.getStringList('stops')??[];posts=readMaps('posts');reviews=readMaps('reviews');savedRoutes=readMaps('savedRoutes');}
   @override void dispose(){search.dispose();mapSearch.dispose();mapController.dispose();super.dispose();}
   void persist(){
     try {
@@ -134,28 +131,11 @@ class _CityWayState extends State<CityWay> {
       if(routeStops.isEmpty)return;
       final rev=routeRevision;final origin=gps!;final targets=routeStops.toList();
       final points=targets.map((p)=>p.point).toList();
-      final names=targets.map(displayName).toList();
-      RoadRoute result;
-      var actualMode=mode;
-      try{
-        result=mode==RouteMode.bus?await TransitService.build(origin,points,destinationNames:names):await RouteService.build(origin:origin,stops:points,mode:mode);
-      }on TransitUnavailable{
-        if(!mounted||!c.mounted||rev!=routeRevision)return;
-        final walk=await showDialog<bool>(context:c,builder:(ctx)=>AlertDialog(
-          title:const Text('Нет подходящей поездки'),
-          content:const Text('В доступной транспортной базе не найден связный маршрут даже с двумя пересадками. Это не означает, что в городе нет такого автобуса. Построить пеший маршрут по дорогам?'),
-          actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Отмена')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Пешком'))],
-        ));
-        if(walk!=true||!mounted||rev!=routeRevision)return;
-        result=await RouteService.build(origin:origin,stops:points,mode:RouteMode.walking);
-        actualMode=RouteMode.walking;
-      }
+      final actualMode=RouteService.personalMode(mode.name);
+      final result=await RouteService.build(origin:origin,stops:points,mode:actualMode);
       if(!mounted||rev!=routeRevision)return;
       setState((){road=result;mode=actualMode;tab=1;selectedPlaceId=null;});
       WidgetsBinding.instance.addPostFrameCallback((_){if(mounted&&tab==1&&road==result)fitRoad();});
-      if(result.stages.isNotEmpty&&c.mounted){
-        Navigator.of(c).push(MaterialPageRoute<void>(builder:(_)=>JourneyScreen(route:result,destination:names.last,onRouteSelected:selectJourneyRoute)));
-      }
     }catch(e){if(c.mounted)notify(c,'Не удалось построить маршрут: $e');}
     finally{if(mounted)setState(()=>routing=false);}
   }
@@ -191,17 +171,17 @@ class _CityWayState extends State<CityWay> {
       if(ok!=true||!mounted||!c.mounted)return;
     }
     if(!c.mounted)return;
-    change((){stops=[p.id];mode=preferredMode??mode;invalidate();tab=1;});await buildRoute(c);
+    change((){stops=[p.id];mode=RouteService.personalMode((preferredMode??mode).name);invalidate();tab=1;});await buildRoute(c);
   }
-  IconData transportIcon(RouteMode m)=>switch(m){RouteMode.walking=>Icons.directions_walk,RouteMode.driving=>Icons.directions_car,RouteMode.bus=>Icons.directions_bus};
-  String transportName(RouteMode m)=>switch(m){RouteMode.walking=>'Пешком',RouteMode.driving=>'На автомобиле',RouteMode.bus=>'Общественный транспорт'};
+  IconData transportIcon(RouteMode m)=>switch(m){RouteMode.walking=>Icons.directions_walk,RouteMode.driving=>Icons.directions_car,RouteMode.bus=>Icons.directions_walk};
+  String transportName(RouteMode m)=>switch(m){RouteMode.walking=>'Пешком',RouteMode.driving=>'На автомобиле',RouteMode.bus=>'Пешком'};
   Future<void> chooseDirections(BuildContext c,Place p) async {
     if(routing)return;
     final chosen=await showModalBottomSheet<RouteMode>(context:c,builder:(ctx)=>SafeArea(child:Padding(
       padding:const EdgeInsets.fromLTRB(16,0,16,16),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
         title('Как добраться?'),gap(4),muted(ctx,displayName(p)),gap(8),
-        for(final m in RouteMode.values)ListTile(leading:Icon(transportIcon(m),color:colors(ctx).primary),title:Text(transportName(m)),
-          subtitle:Text(m==RouteMode.bus?'Автобус, метро, троллейбус · оценка времени':'Маршрут по дорожной сети'),
+        for(final m in RouteService.personalModes)ListTile(leading:Icon(transportIcon(m),color:colors(ctx).primary),title:Text(transportName(m)),
+          subtitle:Text(m==RouteMode.walking?'Пешеходный маршрут':'Маршрут по дорогам'),
           trailing:const Icon(Icons.chevron_right),onTap:()=>Navigator.pop(ctx,m)),
       ]),
     )));
@@ -415,8 +395,9 @@ class _CityWayState extends State<CityWay> {
   void openSavedTrip(Map<String,dynamic> r){
     final ids=(r['stops'] as List? ?? []).whereType<String>().toList();
     change((){stops=ids.where((id)=>find(id)!=null).toList();
-      mode=RouteMode.values.firstWhere((m)=>m.name==r['mode'],orElse:()=>RouteMode.walking);
+      mode=RouteService.personalMode(r['mode']);
       tripDate=GuideConfig.validDate(r['tripDate']);invalidate();tab=3;});
+    if(r['mode']=='bus')notify(context,'Старый маршрут открыт в пешем режиме. Можно выбрать авто.');
   }
   Future<void> exportTrip(BuildContext c,Map<String,dynamic> r)async{
     final date=GuideConfig.validDate(r['tripDate']);
@@ -497,7 +478,7 @@ class _CityWayState extends State<CityWay> {
               muted(c,'Открой новые места своего города'),gap(16),upcomingTrips(c),dayHero(c),gap(12),
               Row(children:[
                 Expanded(child:quickAction(c,Icons.map_outlined,'Карта',()=>setState(()=>tab=1))),const SizedBox(width:8),
-                Expanded(child:quickAction(c,Icons.directions_bus_outlined,'Транспорт',()=>openTransit(c))),const SizedBox(width:8),
+                Expanded(child:quickAction(c,Icons.alt_route,'Мой гид',()=>setState(()=>tab=3))),const SizedBox(width:8),
                 Expanded(child:quickAction(c,Icons.bookmark_border,'Избранное',(){setState((){profileSection=1;tab=4;});})),
               ]),gap(20),personalRecommendations(c),
             ],
@@ -568,15 +549,14 @@ class _CityWayState extends State<CityWay> {
   void zoomMap(double delta){
     try{final camera=mapController.camera;mapController.move(camera.center,(camera.zoom+delta).clamp(3.0,19.0).toDouble());}catch(_){}
   }
-  void selectJourneyRoute(RoadRoute selected){
-    if(!mounted)return;
-    setState(()=>road=selected);
-    WidgetsBinding.instance.addPostFrameCallback((_){if(mounted&&tab==1&&road==selected)fitRoad();});
-  }
   void routeInstructions(BuildContext c){
     final r=road;if(r==null)return;
-    final destination=routeStops.isEmpty?'Пункт назначения':displayName(routeStops.last);
-    Navigator.of(c).push(MaterialPageRoute<void>(builder:(_)=>JourneyScreen(route:r,destination:destination,onRouteSelected:selectJourneyRoute)));
+    showModalBottomSheet<void>(context:c,isScrollControlled:true,builder:(ctx)=>SafeArea(child:Padding(padding:const EdgeInsets.all(16),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+      title('Ваш маршрут'),gap(8),Text('${transportName(mode)} · ${r.km.toStringAsFixed(1)} км · ~${(r.seconds/60).ceil()} мин'),gap(8),
+      ConstrainedBox(constraints:const BoxConstraints(maxHeight:300),child:ListView(shrinkWrap:true,children:[for(int i=0;i<routeStops.length;i++)ListTile(leading:CircleAvatar(child:Text('${i+1}')),title:Text(displayName(routeStops[i])),subtitle:Text(routeStops[i].address))])),
+      muted(ctx,'Время в пути приблизительное. Пошаговая навигация и пробки не учитываются.'),gap(10),
+      SizedBox(width:double.infinity,child:FilledButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Готово'))),
+    ]))));
   }
   Widget mapPage(BuildContext c){
     final selected=selectedPlaceId==null?null:find(selectedPlaceId!);
@@ -606,7 +586,6 @@ class _CityWayState extends State<CityWay> {
             roundButton(c,Icons.remove,()=>zoomMap(-1),tooltip:'Уменьшить'),gap(10),
             roundButton(c,Icons.my_location,locating?null:()=>locate(c),tooltip:'Моё местоположение'),
           ])),
-          Positioned(left:10,bottom:30,child:roundButton(c,Icons.directions_bus,()=>openTransit(c),tooltip:'Транспорт')),
           Positioned(bottom:4,right:5,child:attribution(c)),
         ])),
         if(!compact)ConstrainedBox(constraints:BoxConstraints(maxHeight:limits.maxHeight*.43),child:SingleChildScrollView(
@@ -771,7 +750,6 @@ class _CityWayState extends State<CityWay> {
     if(p!=null&&mounted)change((){stops.add(p.id);invalidate();});
   }
   void moveStop(int i,int delta){final j=i+delta;if(j<0||j>=stops.length)return;change((){final v=stops.removeAt(i);stops.insert(j,v);invalidate();});}
-  void openTransit(BuildContext c)=>Navigator.of(c).push(MaterialPageRoute<void>(builder:(_)=>TransitScreen(origin:gps)));
   GuideConfig readGuideConfig(){
     try{return GuideConfig.fromJson(Map<String,dynamic>.from(jsonDecode(prefs.getString('guide_config')??'{}') as Map));}catch(_){return const GuideConfig();}
   }
@@ -781,7 +759,7 @@ class _CityWayState extends State<CityWay> {
       origin:gps??center,hasGps:gps!=null,initialInterests:(prefs.getStringList('guide_interests')??[]).toSet(),initialConfig:readGuideConfig())));
     if(selection==null||!mounted)return;
     if(stops.isNotEmpty&&c.mounted){final ok=await showDialog<bool>(context:c,builder:(ctx)=>AlertDialog(title:const Text('Заменить черновик?'),content:const Text('Сохранённые путеводители останутся.'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Отмена')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Заменить'))]));if(ok!=true||!mounted)return;}
-    change((){stops=selection.plan.stops.map((p)=>p.id).toList();mode=selection.mode;tripDate=selection.config.tripDate;invalidate();tab=3;});
+    change((){stops=selection.plan.stops.map((p)=>p.id).toList();mode=RouteService.personalMode(selection.mode.name);tripDate=selection.config.tripDate;invalidate();tab=3;});
     try{prefs.save({'guide_interests':selection.interests.toList(),'guide_config':jsonEncode(selection.config.toJson())});}
     catch(_){if(c.mounted)notify(c,'Не удалось сохранить параметры путеводителя');}
   }
@@ -793,10 +771,10 @@ class _CityWayState extends State<CityWay> {
     final date=await showDatePicker(context:c,initialDate:initial,firstDate:today,lastDate:last);
     if(date!=null&&mounted)change(()=>tripDate=GuideConfig.validDate(date.toIso8601String().split('T').first));
   }
-  Widget routes(BuildContext c)=>page(c,[heading(c,'Мой путеводитель',trailing:'Очистить',onTap:()=>deleteLocal(c,'черновик маршрута',(){stops.clear();tripDate=null;invalidate();})),gap(8),muted(c,'Составьте прогулку, выберите транспорт и сохраните маршрут.'),gap(12),dayHero(c),gap(8),ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.calendar_today_outlined),title:Text(tripDate??'Дата прогулки не выбрана'),onTap:()=>pickTripDate(c),trailing:tripDate==null?const Icon(Icons.chevron_right):IconButton(tooltip:'Убрать дату',onPressed:()=>change(()=>tripDate=null),icon:const Icon(Icons.close))),gap(8),SegmentedButton<RouteMode>(segments:const [ButtonSegment(value:RouteMode.walking,icon:Icon(Icons.directions_walk),label:Text('Пешком')),ButtonSegment(value:RouteMode.driving,icon:Icon(Icons.directions_car),label:Text('Авто')),ButtonSegment(value:RouteMode.bus,icon:Icon(Icons.directions_bus),label:Text('Транспорт'))],selected:{mode},onSelectionChanged:(s)=>change((){mode=s.first;invalidate();})),gap(),ClipRRect(borderRadius:BorderRadius.circular(24),child:SizedBox(height:176,child:Stack(children:[Positioned.fill(child:cityMap(c,preview:true)),Positioned(bottom:8,left:8,child:pill(c,'${routeStops.length} остановок · Алматы',color:colors(c).surface,foreground:colors(c).onSurface)),Positioned(bottom:4,right:4,child:attribution(c))]))),gap(),heading(c,'Остановки маршрута',trailing:'Добавить',onTap:()=>addStop(c)),muted(c,'Меняйте порядок остановок'),gap(12),panel(c,Column(children:[infoRow(c,Icons.my_location,'Моё местоположение',gps==null?'GPS · укажите при построении':'${gps!.latitude.toStringAsFixed(4)}, ${gps!.longitude.toStringAsFixed(4)} · старт'),if(routeStops.isNotEmpty)const Divider(),for(int i=0;i<routeStops.length;i++)... [Row(children:[CircleAvatar(radius:13,backgroundColor:purple,foregroundColor:Colors.white,child:Text('${i+1}',style:const TextStyle(fontSize:12))),const SizedBox(width:8),placeImage(routeStops[i],height:44,width:44,radius:12),const SizedBox(width:8),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(displayName(routeStops[i]),maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w700)),muted(c,routeStops[i].address.isEmpty?routeStops[i].category:routeStops[i].address,maxLines:1)])),SizedBox(width:34,child:Column(children:[IconButton(visualDensity:VisualDensity.compact,onPressed:i==0?null:()=>moveStop(i,-1),icon:const Icon(Icons.arrow_upward,size:18)),IconButton(visualDensity:VisualDensity.compact,onPressed:i==routeStops.length-1?null:()=>moveStop(i,1),icon:const Icon(Icons.arrow_downward,size:18))])),IconButton(visualDensity:VisualDensity.compact,onPressed:()=>change((){stops.remove(routeStops[i].id);invalidate();}),icon:const Icon(Icons.close,size:18))]),if(i!=routeStops.length-1)const Divider()],if(routeStops.isEmpty)...[gap(12),OutlinedButton.icon(onPressed:()=>change((){stops=highlights.map((p)=>p.id).toList();invalidate();}),icon:const Icon(Icons.auto_awesome,size:18),label:const Text('Пример: прогулка по центру'))],gap(8),SizedBox(width:double.infinity,child:OutlinedButton.icon(onPressed:()=>addStop(c),icon:const Icon(Icons.add_location_alt_outlined),label:const Text('Добавить остановку')))])),gap(),panel(c,Row(children:[const Icon(Icons.group_outlined,color:purple),const SizedBox(width:8),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Скопировать маршрут',style:TextStyle(fontWeight:FontWeight.w700)),muted(c,'Скопируйте список остановок')])),TextButton(onPressed:routeStops.isEmpty?null:()async{await Clipboard.setData(ClipboardData(text:routeStops.map((p)=>p.name).join(' → ')));if(c.mounted)notify(c,'Маршрут скопирован');},child:const Text('Поделиться'))])),gap(),gap(24),title('Сохранённые маршруты',size:22),gap(),if(savedRoutes.isEmpty)muted(c,'Пока нет сохранённых маршрутов.'),for(final r in savedRoutes)Padding(padding:const EdgeInsets.only(bottom:8),child:routeCard(c,r))],footer:Row(children:[Expanded(child:FilledButton.icon(onPressed:routing||routeStops.isEmpty?null:()=>buildRoute(c),icon:const Icon(Icons.navigation_outlined),label:Text(routing?'Расчёт…':'Начать маршрут'))),const SizedBox(width:8),roundButton(c,Icons.bookmark_border,routeStops.isEmpty?null:()=>saveRoute(c),tooltip:'Сохранить маршрут')]));
+  Widget routes(BuildContext c)=>page(c,[heading(c,'Мой путеводитель',trailing:'Очистить',onTap:()=>deleteLocal(c,'черновик маршрута',(){stops.clear();tripDate=null;invalidate();})),gap(8),muted(c,'Составьте пешую прогулку или поездку на автомобиле.'),gap(12),dayHero(c),gap(8),ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.calendar_today_outlined),title:Text(tripDate??'Дата прогулки не выбрана'),onTap:()=>pickTripDate(c),trailing:tripDate==null?const Icon(Icons.chevron_right):IconButton(tooltip:'Убрать дату',onPressed:()=>change(()=>tripDate=null),icon:const Icon(Icons.close))),gap(8),SegmentedButton<RouteMode>(segments:const [ButtonSegment(value:RouteMode.walking,icon:Icon(Icons.directions_walk),label:Text('Пешком')),ButtonSegment(value:RouteMode.driving,icon:Icon(Icons.directions_car),label:Text('Авто'))],selected:{mode},onSelectionChanged:(s)=>change((){mode=s.first;invalidate();})),gap(),ClipRRect(borderRadius:BorderRadius.circular(24),child:SizedBox(height:176,child:Stack(children:[Positioned.fill(child:cityMap(c,preview:true)),Positioned(bottom:8,left:8,child:pill(c,'${routeStops.length} остановок · Алматы',color:colors(c).surface,foreground:colors(c).onSurface)),Positioned(bottom:4,right:4,child:attribution(c))]))),gap(),heading(c,'Остановки маршрута',trailing:'Добавить',onTap:()=>addStop(c)),muted(c,'Меняйте порядок остановок'),gap(12),panel(c,Column(children:[infoRow(c,Icons.my_location,'Моё местоположение',gps==null?'GPS · укажите при построении':'${gps!.latitude.toStringAsFixed(4)}, ${gps!.longitude.toStringAsFixed(4)} · старт'),if(routeStops.isNotEmpty)const Divider(),for(int i=0;i<routeStops.length;i++)... [Row(children:[CircleAvatar(radius:13,backgroundColor:purple,foregroundColor:Colors.white,child:Text('${i+1}',style:const TextStyle(fontSize:12))),const SizedBox(width:8),placeImage(routeStops[i],height:44,width:44,radius:12),const SizedBox(width:8),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(displayName(routeStops[i]),maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w700)),muted(c,routeStops[i].address.isEmpty?routeStops[i].category:routeStops[i].address,maxLines:1)])),SizedBox(width:34,child:Column(children:[IconButton(visualDensity:VisualDensity.compact,onPressed:i==0?null:()=>moveStop(i,-1),icon:const Icon(Icons.arrow_upward,size:18)),IconButton(visualDensity:VisualDensity.compact,onPressed:i==routeStops.length-1?null:()=>moveStop(i,1),icon:const Icon(Icons.arrow_downward,size:18))])),IconButton(visualDensity:VisualDensity.compact,onPressed:()=>change((){stops.remove(routeStops[i].id);invalidate();}),icon:const Icon(Icons.close,size:18))]),if(i!=routeStops.length-1)const Divider()],if(routeStops.isEmpty)...[gap(12),OutlinedButton.icon(onPressed:()=>change((){stops=highlights.map((p)=>p.id).toList();invalidate();}),icon:const Icon(Icons.auto_awesome,size:18),label:const Text('Пример: прогулка по центру'))],gap(8),SizedBox(width:double.infinity,child:OutlinedButton.icon(onPressed:()=>addStop(c),icon:const Icon(Icons.add_location_alt_outlined),label:const Text('Добавить остановку')))])),gap(),panel(c,Row(children:[const Icon(Icons.group_outlined,color:purple),const SizedBox(width:8),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Скопировать маршрут',style:TextStyle(fontWeight:FontWeight.w700)),muted(c,'Скопируйте список остановок')])),TextButton(onPressed:routeStops.isEmpty?null:()async{await Clipboard.setData(ClipboardData(text:routeStops.map((p)=>p.name).join(' → ')));if(c.mounted)notify(c,'Маршрут скопирован');},child:const Text('Поделиться'))])),gap(),gap(24),title('Сохранённые маршруты',size:22),gap(),if(savedRoutes.isEmpty)muted(c,'Пока нет сохранённых маршрутов.'),for(final r in savedRoutes)Padding(padding:const EdgeInsets.only(bottom:8),child:routeCard(c,r))],footer:Row(children:[Expanded(child:FilledButton.icon(onPressed:routing||routeStops.isEmpty?null:()=>buildRoute(c),icon:const Icon(Icons.navigation_outlined),label:Text(routing?'Расчёт…':'Начать маршрут'))),const SizedBox(width:8),roundButton(c,Icons.bookmark_border,routeStops.isEmpty?null:()=>saveRoute(c),tooltip:'Сохранить маршрут')]));
   Widget routeCard(BuildContext c,Map<String,dynamic> r){
     final ids=(r['stops'] as List? ?? []).whereType<String>().toList();
-    final savedMode=RouteMode.values.firstWhere((m)=>m.name==r['mode'],orElse:()=>RouteMode.walking);
+    final savedMode=RouteService.personalMode(r['mode']);
     final date=GuideConfig.validDate(r['tripDate']);
     return panel(c,ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.alt_route,color:purple),
       title:Text(r['name'].toString(),style:const TextStyle(fontWeight:FontWeight.w700)),

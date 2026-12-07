@@ -24,7 +24,7 @@ class _GuideScreenState extends State<GuideScreen>{
   late Set<String> interests=widget.initialInterests.isEmpty?{'Парки','Культура','Кофе'}:{...widget.initialInterests};
   late double budget=widget.initialConfig.budget.toDouble();
   late int hours=widget.initialConfig.hours, start=widget.initialConfig.startMinutes, maxStops=widget.initialConfig.maxStops;
-  late RouteMode mode=widget.initialConfig.mode;
+  late RouteMode mode=RouteService.personalMode(widget.initialConfig.mode.name);
   late bool onlyNew=widget.initialConfig.onlyNew,preferFavorites=widget.initialConfig.preferFavorites;
   late String? tripDate=widget.initialConfig.tripDate;
   GuidePlan? plan;
@@ -105,14 +105,14 @@ class _GuideScreenState extends State<GuideScreen>{
           Text('Количество мест: до $maxStops'),Slider(value:maxStops.toDouble(),min:1,max:8,divisions:7,label:'$maxStops',onChanged:(v)=>edit(()=>maxStops=v.round())),
         ])),
         section('Передвижение',Wrap(spacing:8,children:[
-          for(final m in RouteMode.values)ChoiceChip(avatar:Icon(switch(m){RouteMode.walking=>Icons.directions_walk,RouteMode.driving=>Icons.directions_car,RouteMode.bus=>Icons.directions_bus},size:18),label:Text(switch(m){RouteMode.walking=>'Пешком',RouteMode.driving=>'Авто',RouteMode.bus=>'Транспорт'}),selected:mode==m,onSelected:(_)=>edit(()=>mode=m)),
+          for(final m in RouteService.personalModes)ChoiceChip(avatar:Icon(switch(m){RouteMode.walking=>Icons.directions_walk,RouteMode.driving=>Icons.directions_car,RouteMode.bus=>Icons.directions_walk},size:18),label:Text(switch(m){RouteMode.walking=>'Пешком',RouteMode.driving=>'Авто',RouteMode.bus=>'Пешком'}),selected:mode==m,onSelected:(_)=>edit(()=>mode=m)),
         ])),
         section('Предпочтения',Column(children:[
           SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Только новые места'),value:onlyNew,onChanged:(v)=>edit(()=>onlyNew=v)),
           SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Приоритет избранного'),value:preferFavorites,onChanged:(v)=>edit(()=>preferFavorites=v)),
         ])),
         FilledButton.icon(onPressed:interests.isEmpty?null:()=>generate(),icon:const Icon(Icons.auto_awesome),label:const Text('Составить путеводитель')),
-        const SizedBox(height:10),const Text('Расходы и время приблизительные. Цены, часы работы, расписание и стоимость проезда не учитываются.'),
+        const SizedBox(height:10),const Text('Расходы и время приблизительные. Цены, часы работы, пробки и расходы на автомобиль не учитываются.'),
         if(p!=null)...[
           const SizedBox(height:20),
           if(p.stops.isEmpty)section('Нет подходящих мест',const Text('Измените интересы, бюджет или время.'))

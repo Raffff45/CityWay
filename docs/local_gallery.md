@@ -14,3 +14,6 @@ The map starts with catalog markers hidden. A layer toggle enables larger cluste
 
 ## 0.9.4
 Fixes the invalid transition builder which prevented the 0.9.3 build. Home guide hero has a labelled bundled illustration and improved hierarchy. Search has a clear button; favorites shortcut opens profile favorites. Catalog and map selection cards use category icons instead of repeated synthetic thumbnails. The guide has fixed bottom route/start/save controls and confirms clearing the draft. Gallery cards show album size. Personal map opens the actual visited locations, and full history is lazy-loaded. Existing storage and routing are unchanged.
+
+## 0.9.5
+Removed public transit from all active CityWay screens, planning settings and routing execution. Only walking and driving remain. Legacy saved bus routes retain their stops and open in walking mode with a notice; previous guide settings normalize to walking. Transit source files remain in the repository for historical reference and existing regression tests, but the application no longer imports the transit screens/service. Road routes still use the public Valhalla service. Route details now display actual selected stops and estimated distance/time rather than an empty transit itinerary.

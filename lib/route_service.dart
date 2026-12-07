@@ -54,6 +54,9 @@ class RoadRoute {
 /// HTTPS-запрос к Valhalla. Координаты передаются только при запросе маршрута.
 /// Публичный сервер предназначен для небольшого количества тестовых запросов.
 class RouteService {
+  // Bus remains in the legacy enum for archived transit code and old backups.
+  static const personalModes=<RouteMode>[RouteMode.walking,RouteMode.driving];
+  static RouteMode personalMode(Object? stored)=>stored=='driving'?RouteMode.driving:RouteMode.walking;
   static Future<RoadRoute> build({
     required LatLng origin,
     required List<LatLng> stops,

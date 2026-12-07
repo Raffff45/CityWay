@@ -31,12 +31,12 @@ class GuideConfig {
     return GuideConfig(
       budget:number('budget',15000,0,50000),hours:h,startMinutes:number('startMinutes',540,0,1439),
       maxStops:number('maxStops',5,1,8),
-      mode:RouteMode.values.firstWhere((m)=>m.name==data['mode'],orElse:()=>RouteMode.walking),
+      mode:RouteService.personalMode(data['mode']),
       onlyNew:data['onlyNew']==true,preferFavorites:data['preferFavorites']!=false,tripDate:validDate(data['tripDate']),
     );
   }
   Map<String,dynamic> toJson()=>{'budget':budget,'hours':hours,'startMinutes':startMinutes,
-    'maxStops':maxStops,'mode':mode.name,'onlyNew':onlyNew,'preferFavorites':preferFavorites,'tripDate':tripDate};
+    'maxStops':maxStops,'mode':RouteService.personalMode(mode.name).name,'onlyNew':onlyNew,'preferFavorites':preferFavorites,'tripDate':tripDate};
 }
 
 class GuideVisit {
