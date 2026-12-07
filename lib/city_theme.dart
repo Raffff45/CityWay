@@ -20,7 +20,7 @@ ThemeData cityTheme(bool dark) {
     surfaceContainerLow: dark ? const Color(0xff161b2d) : const Color(0xffeeedf9),
   );
   return ThemeData(useMaterial3: true, colorScheme: scheme, scaffoldBackgroundColor: ground,
-    pageTransitionsTheme:const PageTransitionsTheme(builders:{TargetPlatform.android:FadeUpwardsPageTransitionsBuilder(),TargetPlatform.windows:FadeUpwardsPageTransitionsBuilder(),TargetPlatform.iOS:CupertinoPageTransitionsBuilder(),TargetPlatform.macOS:CupertinoPageTransitionsBuilder(),TargetPlatform.linux:FadeUpwardsPageTransitionsBuilder()}),
+    pageTransitionsTheme:const PageTransitionsTheme(builders:{TargetPlatform.android:FadeUpwardsPageTransitionsBuilder(),TargetPlatform.windows:FadeUpwardsPageTransitionsBuilder(),TargetPlatform.linux:FadeUpwardsPageTransitionsBuilder()}),
     dividerColor: line, appBarTheme: AppBarTheme(backgroundColor: ground, foregroundColor: text, elevation: 0),
     materialTapTargetSize: MaterialTapTargetSize.padded,
     navigationBarTheme: NavigationBarThemeData(height: 72, elevation: 0, backgroundColor: surface, indicatorColor: scheme.primaryContainer, labelTextStyle: WidgetStateProperty.all(const TextStyle(fontSize: 11, fontWeight: FontWeight.w700))),
