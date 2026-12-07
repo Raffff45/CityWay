@@ -48,4 +48,38 @@ void main(){
     await tester.pumpAndSettle();
     expect(name,'Raf');
   });
+
+  testWidgets('first launch previews and saves appearance; returning users keep theirs',(tester)async{
+    tester.view.devicePixelRatio=1;
+    tester.view.physicalSize=const Size(390,844);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    bool? savedDark;
+    String? savedAvatar;
+    String? savedName;
+    await tester.pumpWidget(MaterialApp(home:CityOnboarding(
+      onFinish:(n,i){savedName=n;},
+      onAppearance:(a,d){savedAvatar=a;savedDark=d;},
+      pickAvatar:(_)async=>null,
+    )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('onboarding-skip')));
+    await tester.pumpAndSettle();
+    final name=find.byKey(const ValueKey('onboarding-name'));
+    await tester.enterText(name,'Raf');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    final dark=find.byKey(const ValueKey('onboarding-dark'));
+    await tester.ensureVisible(dark);
+    await tester.pumpAndSettle();
+    await tester.tap(dark);
+    await tester.pumpAndSettle();
+    expect(Theme.of(tester.element(dark)).brightness,Brightness.dark);
+    expect(savedDark,isNull);
+    await tester.tap(find.byKey(const ValueKey('onboarding-next')));
+    await tester.pumpAndSettle();
+    expect(savedName,'Raf');
+    expect(savedDark,true);
+    expect(savedAvatar,isNull);
+  });
 }
