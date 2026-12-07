@@ -31,4 +31,29 @@ void main(){
     final restored=GuideConfig.fromJson(cfg.toJson());
     expect(restored.toJson(),cfg.toJson());
   });
+
+  test('pace changes stop duration and survives saved configuration',(){
+    final calm=GuideService.estimate(stops:[places.first],origin:origin,mode:RouteMode.walking,pace:'relaxed');
+    final fast=GuideService.estimate(stops:[places.first],origin:origin,mode:RouteMode.walking,pace:'active');
+    expect(calm.estimatedMinutes,50);
+    expect(fast.estimatedMinutes,35);
+    expect(GuideConfig.fromJson(const GuideConfig(pace:'relaxed').toJson()).pace,'relaxed');
+    expect(GuideConfig.fromJson({'pace':'invalid'}).pace,'balanced');
+  });
+  test('multi-strategy guide respects constraints, gives schedule and unique stops',(){
+    final plan=GuideService.build(catalog:places,origin:origin,interests:{'Парки','Кофе'},
+      budget:2000,minutes:120,mode:RouteMode.walking,maxStops:3,pace:'active',onlyNew:true);
+    expect(plan.estimatedCost,lessThanOrEqualTo(2000));
+    expect(plan.estimatedMinutes,lessThanOrEqualTo(120));
+    expect(plan.stops.length,lessThanOrEqualTo(3));
+    expect(plan.stops.every((p)=>!p.visited),true);
+    expect(plan.stops.map((p)=>p.id).toSet().length,plan.stops.length);
+    expect(plan.visits.length,plan.stops.length);
+    expect(GuideService.introduction(plan,'active'),isNotEmpty);
+    expect(GuideService.headline(plan),isNotEmpty);
+  });
+  test('meal and coffee scheduling preferences depend on arrival time',(){
+    expect(GuideService.timingBonus('Рестораны',13*60),greaterThan(GuideService.timingBonus('Рестораны',9*60)));
+    expect(GuideService.timingBonus('Кофе',9*60),greaterThan(GuideService.timingBonus('Кофе',21*60)));
+  });
 }
