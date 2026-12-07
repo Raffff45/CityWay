@@ -138,9 +138,10 @@ class _CityOnboardingState extends State<CityOnboarding>{
     return Scaffold(body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:520),child:Column(children:[
       Padding(padding:const EdgeInsets.fromLTRB(24,14,16,6),child:Row(children:[
         const CityLogo(size:38),
-        const SizedBox(width:8),const Text('CityWay',style:TextStyle(fontSize:23,fontWeight:FontWeight.w900,letterSpacing:-.8)),
-        const Spacer(),
-        TextButton(key:const ValueKey('onboarding-skip'),onPressed:widget.returning?finish:profileStep?null:()=>go(last),child:Text(widget.returning?'В город':'Пропустить')),
+        const SizedBox(width:8),
+        Expanded(child:Text('CityWay',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:23,fontWeight:FontWeight.w900,letterSpacing:-.8))),
+        const SizedBox(width:4),
+        if(!profileStep)Flexible(child:TextButton(key:const ValueKey('onboarding-skip'),onPressed:widget.returning?finish:()=>go(last),style:TextButton.styleFrom(padding:const EdgeInsets.symmetric(horizontal:8,vertical:8)),child:Text(widget.returning?'В город':'Пропустить',maxLines:1,overflow:TextOverflow.ellipsis,textAlign:TextAlign.end))),
       ])),
       Padding(padding:const EdgeInsets.symmetric(horizontal:24),child:Row(children:[
         for(int i=0;i<=last;i++)Expanded(child:AnimatedContainer(duration:reduce?Duration.zero:const Duration(milliseconds:250),height:4,margin:const EdgeInsets.only(right:4),decoration:BoxDecoration(color:i<=step?c.primary:c.outlineVariant,borderRadius:BorderRadius.circular(5)))),
