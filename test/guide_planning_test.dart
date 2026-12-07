@@ -21,8 +21,13 @@ void main(){
     final plan=GuideService.build(catalog:places,origin:origin,interests:{'Парки'},budget:0,minutes:120,mode:RouteMode.walking,exclude:{'park'});
     expect(plan.stops.map((p)=>p.id),['old']);
   });
+  test('invalid dates cannot enter a saved plan',(){
+    expect(GuideConfig.validDate('2027-02-30'),isNull);
+    expect(GuideConfig.validDate('2028-02-29'),'2028-02-29');
+    expect(GuideConfig.validDate(null),isNull);
+  });
   test('configuration survives serialization',(){
-    const cfg=GuideConfig(budget:9000,hours:4,startMinutes:720,mode:RouteMode.bus,onlyNew:true);
+    const cfg=GuideConfig(budget:9000,hours:4,startMinutes:720,mode:RouteMode.bus,onlyNew:true,tripDate:'2027-01-15');
     final restored=GuideConfig.fromJson(cfg.toJson());
     expect(restored.toJson(),cfg.toJson());
   });

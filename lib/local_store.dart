@@ -8,6 +8,7 @@ import 'package:sqlite3/sqlite3.dart';
 class LocalStore {
   LocalStore._(this._db);
   final Database _db;
+  final _lastWritten=<String,String>{};
   static const keys = ['name','dark','avatar','onboarded','favorites','visited',
     'stops','posts','reviews','savedRoutes','osm','guide_interests'];
   static const collections = ['favorites','visited','stops','posts','reviews',
@@ -54,9 +55,21 @@ class LocalStore {
   List<String>? getStringList(String key) => (_read(key) as List?)?.cast<String>();
 
   void _write(Map<String, Object?> values) {
+    // Avoid rewriting the whole catalog and photo diary on every bookmark
+    // or theme change. Publish the write cache only after a successful commit.
+    final changed=<String,Object?>{};
+    final encoded=<String,String>{};
+    for(final entry in values.entries){
+      final value=jsonEncode(entry.value);
+      if(_lastWritten[entry.key]!=value){
+        changed[entry.key]=entry.value;
+        encoded[entry.key]=value;
+      }
+    }
+    if(changed.isEmpty)return;
     _db.execute('BEGIN IMMEDIATE');
     try {
-      for (final entry in values.entries) {
+      for (final entry in changed.entries) {
         final key = entry.key;
         final value = entry.value;
         if (collections.contains(key)) {
@@ -75,6 +88,7 @@ class LocalStore {
         }
       }
       _db.execute('COMMIT');
+      _lastWritten.addAll(encoded);
     } catch (_) {
       _db.execute('ROLLBACK');
       rethrow;

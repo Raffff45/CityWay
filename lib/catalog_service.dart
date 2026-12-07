@@ -1,0 +1,70 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+
+class CatalogResult{
+  final List<Map<String,dynamic>> places;
+  final int completed;
+  const CatalogResult(this.places,this.completed);
+}
+class CatalogService{
+  static const _endpoint='https://overpass-api.de/api/interpreter';
+  static const _tiles=[
+    '43.15,76.78,43.255,76.94','43.15,76.94,43.255,77.10',
+    '43.255,76.78,43.36,76.94','43.255,76.94,43.36,77.10',
+  ];
+  static String query(String bbox)=>'''
+[out:json][timeout:35];
+(
+ nwr["amenity"~"^(restaurant|cafe|fast_food|theatre|cinema|library|arts_centre|marketplace)$"]["name"]($bbox);
+ nwr["leisure"~"^(park|garden|sports_centre|fitness_centre|swimming_pool|playground)$"]["name"]($bbox);
+ nwr["tourism"~"^(museum|gallery|attraction|viewpoint|zoo|theme_park)$"]["name"]($bbox);
+ nwr["shop"~"^(mall|supermarket|department_store|books)$"]["name"]($bbox);
+);
+out center;''';
+  static List<Map<String,dynamic>> parse(String raw){
+    final root=jsonDecode(raw) as Map;
+    if(root['remark']!=null||root['elements'] is! List)throw const FormatException('Неполный ответ OSM');
+    final result=<String,Map<String,dynamic>>{};
+    for(final e in (root['elements'] as List).whereType<Map>()){
+      final t=e['tags'] as Map? ?? {};
+      final n=t['name:ru']??t['name'];
+      final lat=e['lat']??e['center']?['lat'],lon=e['lon']??e['center']?['lon'];
+      if(n is! String||n.trim().isEmpty||lat is! num||lon is! num||!lat.isFinite||!lon.isFinite||lat.abs()>90||lon.abs()>180||e['id']==null||!['node','way','relation'].contains(e['type']))continue;
+      final id='osm/${e['type']}/${e['id']}';
+      final category=switch(t['amenity']){
+        'restaurant'||'fast_food'=>'Рестораны','cafe'=>'Кофе','theatre'||'cinema'||'library'||'arts_centre'=>'Культура','marketplace'=>'Магазины',
+        _=>switch(t['leisure']){
+          'park'||'garden'=>'Парки','sports_centre'||'fitness_centre'||'swimming_pool'||'playground'=>'Отдых',
+          _=>switch(t['tourism']){
+            'museum'||'gallery'=>'Культура','zoo'||'theme_park'=>'Отдых',
+            _=>t['shop']!=null?'Магазины':'Места',
+          },
+        },
+      };
+      result[id]={'id':id,'name':n.trim(),'lat':lat,'lon':lon,'category':category,
+        'address':[t['addr:street'],t['addr:housenumber']].whereType<String>().join(' '),
+        'hours':t['opening_hours']?.toString()??'','cuisine':t['cuisine']?.toString()??'',
+        'description':'Данные OpenStreetMap; сведения могут быть неполными.'};
+    }
+    return result.values.toList();
+  }
+  static Future<CatalogResult> download()async{
+    final client=http.Client();
+    final items=<String,Map<String,dynamic>>{};
+    var completed=0;
+    try{
+      for(final tile in _tiles){
+        try{
+          final r=await client.post(Uri.parse(_endpoint),headers:{'User-Agent':'CityWay educational city guide','Accept':'application/json'},body:{'data':query(tile)}).timeout(const Duration(seconds:50));
+          if(r.statusCode!=200)throw Exception('HTTP ${r.statusCode}');
+          final places=parse(utf8.decode(r.bodyBytes));
+          for(final p in places){items[p['id'] as String]=p;}
+          completed++;
+        }catch(_){/* Retain successful tiles and the previous local catalog. */}
+        if(tile!=_tiles.last)await Future<void>.delayed(const Duration(seconds:1));
+      }
+    }finally{client.close();}
+    if(completed==0)throw const FormatException('Все четыре района недоступны');
+    return CatalogResult(items.values.toList(),completed);
+  }
+}

@@ -26,9 +26,10 @@ class _GuideScreenState extends State<GuideScreen>{
   late int hours=widget.initialConfig.hours, start=widget.initialConfig.startMinutes, maxStops=widget.initialConfig.maxStops;
   late RouteMode mode=widget.initialConfig.mode;
   late bool onlyNew=widget.initialConfig.onlyNew,preferFavorites=widget.initialConfig.preferFavorites;
+  late String? tripDate=widget.initialConfig.tripDate;
   GuidePlan? plan;
   GuideConfig get config=>GuideConfig(budget:budget.round(),hours:hours,startMinutes:start,maxStops:maxStops,
-    mode:mode,onlyNew:onlyNew,preferFavorites:preferFavorites);
+    mode:mode,onlyNew:onlyNew,preferFavorites:preferFavorites,tripDate:tripDate);
   String clock(int minute){
     final h=(minute~/60%24).toString().padLeft(2,'0'), m=(minute%60).toString().padLeft(2,'0');
     return '$h:$m${minute>=1440?' (+${minute~/1440} д.)':''}';
@@ -56,6 +57,13 @@ class _GuideScreenState extends State<GuideScreen>{
     final p=plan;if(p==null)return;
     final ordered=List<GuideOption>.of(p.stops)..removeAt(index);
     setState(()=>plan=GuideService.estimate(stops:ordered,origin:widget.origin,mode:mode,startMinutes:start));
+  }
+  Future<void> pickDate()async{
+    final now=DateTime.now();final today=DateTime(now.year,now.month,now.day);
+    final last=DateTime(today.year+5,today.month,today.day);
+    final saved=DateTime.tryParse(tripDate??'');
+    final date=await showDatePicker(context:context,initialDate:saved!=null&&!saved.isBefore(today)&&!saved.isAfter(last)?saved:today,firstDate:today,lastDate:last);
+    if(date!=null&&mounted)edit(()=>tripDate=date.toIso8601String().split('T').first);
   }
   Future<void> pickStart() async{
     final t=await showTimePicker(context:context,initialTime:TimeOfDay(hour:start~/60,minute:start%60));
@@ -92,6 +100,7 @@ class _GuideScreenState extends State<GuideScreen>{
           Slider(value:budget,min:0,max:50000,divisions:50,onChanged:(v)=>edit(()=>budget=v)),
           const Text('Свободное время'),
           Wrap(spacing:6,children:[for(final h in [2,4,6,8,10,12])ChoiceChip(label:Text('$h ч'),selected:hours==h,onSelected:(_)=>edit(()=>hours=h))]),
+          ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.calendar_today_outlined),title:const Text('Дата прогулки'),trailing:TextButton(onPressed:pickDate,child:Text(tripDate??'Выбрать'))),
           ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.schedule),title:const Text('Начало прогулки'),trailing:TextButton(onPressed:pickStart,child:Text(clock(start)))),
           Text('Количество мест: до $maxStops'),Slider(value:maxStops.toDouble(),min:1,max:8,divisions:7,label:'$maxStops',onChanged:(v)=>edit(()=>maxStops=v.round())),
         ])),
@@ -110,7 +119,7 @@ class _GuideScreenState extends State<GuideScreen>{
           else...[
             section('Ваш план',Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
               Text('${p.stops.length} мест · ~${p.estimatedMinutes} мин · ~${p.estimatedCost} ₸',style:Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height:8),Text('${clock(start)} — ${clock(start+p.estimatedMinutes)}'),
+              const SizedBox(height:8),Text('${tripDate==null?'':'$tripDate · '}${clock(start)} — ${clock(start+p.estimatedMinutes)}'),
               const SizedBox(height:12),
               for(int i=0;i<p.visits.length;i++)...[
                 if(p.visits[i].travelMinutes>0)Padding(padding:const EdgeInsets.only(bottom:4),child:Text('~${p.visits[i].travelMinutes} мин в пути',style:Theme.of(context).textTheme.bodySmall)),
