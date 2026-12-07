@@ -5,19 +5,21 @@ const cityViolet = Color(0xff5748d6);
 const cityAmber = Color(0xffffb86b);
 const cityInk = Color(0xff192033);
 
-ThemeData cityTheme(bool dark) {
-  final primary = dark ? const Color(0xffb3a8ff) : cityViolet;
+ThemeData cityTheme(bool dark, {Color? accent}) {
+  final custom = accent != null;
+  final seeded = ColorScheme.fromSeed(seedColor: accent ?? cityViolet, brightness: dark ? Brightness.dark : Brightness.light);
+  final primary = custom ? seeded.primary : (dark ? const Color(0xffb3a8ff) : cityViolet);
   final ground = dark ? cityInk : const Color(0xfff7f7fc);
   final surface = dark ? const Color(0xff23283a) : Colors.white;
   final text = dark ? const Color(0xfff5f6fa) : cityInk;
   final muted = dark ? const Color(0xffa6aac2) : const Color(0xff595e72);
   final line = dark ? const Color(0xff2b3042) : const Color(0xffe5e3ef);
-  final scheme = ColorScheme.fromSeed(seedColor: primary, brightness: dark ? Brightness.dark : Brightness.light).copyWith(
-    primary: primary, onPrimary: dark ? const Color(0xff150067) : Colors.white,
+  final scheme = (custom ? seeded : ColorScheme.fromSeed(seedColor: primary, brightness: dark ? Brightness.dark : Brightness.light)).copyWith(
+    primary: primary, onPrimary: custom ? seeded.onPrimary : (dark ? const Color(0xff150067) : Colors.white),
     surface: surface, onSurface: text, onSurfaceVariant: muted, outlineVariant: line,
-    primaryContainer: dark ? const Color(0xff3d28be) : const Color(0xffe4dfff),
-    onPrimaryContainer: dark ? const Color(0xffe4dfff) : const Color(0xff150067),
-    surfaceContainerLow: dark ? const Color(0xff161b2d) : const Color(0xffeeedf9),
+    primaryContainer: custom ? seeded.primaryContainer : (dark ? const Color(0xff3d28be) : const Color(0xffe4dfff)),
+    onPrimaryContainer: custom ? seeded.onPrimaryContainer : (dark ? const Color(0xffe4dfff) : const Color(0xff150067)),
+    surfaceContainerLow: custom ? Color.alphaBlend(primary.withValues(alpha:.06), ground) : (dark ? const Color(0xff161b2d) : const Color(0xffeeedf9)),
   );
   return ThemeData(useMaterial3: true, colorScheme: scheme, scaffoldBackgroundColor: ground,
     pageTransitionsTheme:const PageTransitionsTheme(builders:{TargetPlatform.android:FadeUpwardsPageTransitionsBuilder(),TargetPlatform.windows:FadeUpwardsPageTransitionsBuilder(),TargetPlatform.linux:FadeUpwardsPageTransitionsBuilder()}),
