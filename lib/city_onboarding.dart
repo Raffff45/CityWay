@@ -3,6 +3,9 @@ import 'package:flutter/services.dart';
 import 'guide_service.dart';
 import 'design_assets.dart';
 import 'city_logo.dart';
+import 'city_fonts.dart';
+import 'city_shop.dart';
+import 'city_effects.dart';
 
 class CityOnboarding extends StatefulWidget{
   final void Function(String,Set<String>) onFinish;
@@ -19,12 +22,12 @@ class _CityOnboardingState extends State<CityOnboarding>{
   late final name=TextEditingController(text:widget.returning?widget.profileName:'');
   late final interests=<String>{...(widget.initialInterests.isEmpty?{'Парки','Культура','Кофе'}:widget.initialInterests)};
   late final pages=PageController();
-  static const photos=['kok','park','coffee'];
-  static const headings=['Твой город.\nТвои открытия.','Каждый день —\nновый маршрут.','Сохрани моменты,\nа не только адреса.'];
-  static const descriptions=['Открой знакомый Алматы с новой стороны. Найди своё следующее любимое место.','Выбери интересы, время и бюджет — CityWay поможет составить собственную прогулку.','Твой личный фотоальбом, заметки и любимые места всегда с тобой.'];
-  static const icons=[Icons.explore_outlined,Icons.route_outlined,Icons.photo_library_outlined];
-  int get last=>widget.returning?2:3;
-  bool get profileStep=>!widget.returning&&step==3;
+  static const photos=['guide_almaty','guide_walk','coffee','guide_panorama'];
+  static const headings=['Открой город\nзаново.','Твой день —\nтвой маршрут.','Сохраняй\nвпечатления.','Исследуй город.\nСобирай награды.'];
+  static const descriptions=['За каждым поворотом знакомых улиц скрывается маленькое открытие. Найди своё любимое место в Алматы.','Выбери настроение, интересы, время и бюджет. CityWay соберёт твою персональную прогулку.','Фотографии, заметки и любимые места — твоя личная история города, которую хочется пересматривать.','Открывай штампы в паспорте путешественника, выполняй миссии и получай CityCoins для персонализации приложения.'];
+  static const icons=[Icons.explore_outlined,Icons.route_outlined,Icons.photo_library_outlined,Icons.workspace_premium_outlined];
+  int get last=>widget.returning?headings.length-1:headings.length;
+  bool get profileStep=>!widget.returning&&step==last;
   @override void dispose(){name.dispose();pages.dispose();super.dispose();}
   void finish(){
     FocusManager.instance.primaryFocus?.unfocus();
@@ -40,7 +43,7 @@ class _CityOnboardingState extends State<CityOnboarding>{
     return LayoutBuilder(builder:(ctx,limits)=>SingleChildScrollView(
       padding:const EdgeInsets.fromLTRB(24,10,24,8),
       child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        SizedBox(height:(limits.maxHeight*.60).clamp(160.0,380.0).toDouble(),width:double.infinity,
+        SizedBox(height:(limits.maxHeight*.62).clamp(140.0,420.0).toDouble(),width:double.infinity,
           child:ClipRRect(borderRadius:BorderRadius.circular(30),child:Stack(fit:StackFit.expand,children:[
             Image.asset(localPhoto(photos[index]),fit:BoxFit.cover,errorBuilder:(_,__,___)=>ColoredBox(color:c.primary)),
             const DecoratedBox(decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topCenter,end:Alignment.bottomCenter,colors:[Color(0x050f172a),Color(0x10111b30),Color(0xe61b1735)],stops:[0,.35,1]))),
@@ -49,10 +52,10 @@ class _CityOnboardingState extends State<CityOnboarding>{
               key:ValueKey('intro-$index-$step'),duration:MediaQuery.disableAnimationsOf(context)?Duration.zero:const Duration(milliseconds:650),tween:Tween(begin:0,end:1),curve:Curves.easeOutCubic,
               builder:(ctx,value,child)=>Opacity(opacity:value,child:Transform.translate(offset:Offset(0,18*(1-value)),child:child)),
               child:Row(children:[
-                Container(width:54,height:54,decoration:BoxDecoration(color:const Color(0x38ffffff),border:Border.all(color:const Color(0x44ffffff)),borderRadius:BorderRadius.circular(18)),child:Icon(icons[index],color:Colors.white,size:28)),
+                Container(width:54,height:54,decoration:BoxDecoration(color:const Color(0x38ffffff),border:Border.all(color:const Color(0x44ffffff)),borderRadius:BorderRadius.circular(18)),child:Center(child:index==3?const CityCoin(size:32):Icon(icons[index],color:Colors.white,size:28))),
                 const SizedBox(width:12),
                 Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[
-                  Text(index==0?'${widget.placeCount} мест':index==1?'Личный путеводитель':'Твоя галерея',style:const TextStyle(color:Colors.white,fontSize:18,fontWeight:FontWeight.w800)),
+                  Text(switch(index){0=>'${widget.placeCount} мест',1=>'Личный путеводитель',2=>'Твой фотодневник',_=>'CityCoins и паспорт'},style:const TextStyle(color:Colors.white,fontSize:18,fontWeight:FontWeight.w800)),
                   const Text('CITYWAY · ALMATY',style:TextStyle(color:Color(0xffe2dcff),fontSize:10,letterSpacing:1.2)),
                 ])),
               ]),
@@ -61,9 +64,13 @@ class _CityOnboardingState extends State<CityOnboarding>{
           ]))),
         const SizedBox(height:20),
         if(widget.returning&&index==0)Padding(padding:const EdgeInsets.only(bottom:8),child:Text('С возвращением, ${widget.profileName}!',style:TextStyle(color:c.primary,fontWeight:FontWeight.w800,fontSize:15))),
-        Text(headings[index],style:TextStyle(fontSize:33,fontWeight:FontWeight.w900,height:1.09,letterSpacing:-1.1,color:c.onSurface)),
+        Text(headings[index],style:CityFonts.editorial(fontSize:34,height:1.13,letterSpacing:-.5,color:c.onSurface)),
         const SizedBox(height:10),
         Text(descriptions[index],style:TextStyle(color:c.onSurfaceVariant,fontSize:15,height:1.5)),
+        const SizedBox(height:16),CityStagger(index:0,child:Wrap(spacing:8,runSpacing:6,children:[
+          for(final label in switch(index){0=>['Карта','Каталог'],1=>['Время','Бюджет'],2=>['Фото','Заметки'],_=>['Штампы','Миссии','Темы']})
+            Chip(label:Text(label),avatar:Icon(icons[index],size:16,color:c.primary)),
+        ])),
       ]),
     ));
   }
@@ -98,13 +105,13 @@ class _CityOnboardingState extends State<CityOnboarding>{
       Padding(padding:const EdgeInsets.symmetric(horizontal:24),child:Row(children:[
         for(int i=0;i<=last;i++)Expanded(child:AnimatedContainer(duration:reduce?Duration.zero:const Duration(milliseconds:250),height:4,margin:const EdgeInsets.only(right:4),decoration:BoxDecoration(color:i<=step?c.primary:c.outlineVariant,borderRadius:BorderRadius.circular(5)))),
       ])),
-      Expanded(child:PageView.builder(controller:pages,itemCount:last+1,onPageChanged:(value)=>setState(()=>step=value),itemBuilder:(ctx,index)=>index==3?profile(ctx):feature(ctx,index))),
+      Expanded(child:PageView.builder(controller:pages,itemCount:last+1,onPageChanged:(value)=>setState(()=>step=value),itemBuilder:(ctx,index)=>index==headings.length?profile(ctx):feature(ctx,index))),
       Padding(padding:const EdgeInsets.fromLTRB(24,8,24,18),child:Row(children:[
         if(step>0)...[IconButton.outlined(tooltip:'Назад',onPressed:()=>go(step-1),icon:const Icon(Icons.arrow_back)),const SizedBox(width:10)],
         Expanded(child:FilledButton.icon(key:const ValueKey('onboarding-next'),onPressed:profileStep&&name.text.trim().isEmpty?null:(){
           HapticFeedback.selectionClick();
           if(step<last){go(step+1);}else{finish();}
-        },icon:Icon(step==last?Icons.explore_outlined:Icons.arrow_forward_rounded),label:Text(step==last?'Открыть город':'Далее'),style:FilledButton.styleFrom(minimumSize:const Size(0,56)))),
+        },icon:Icon(step==last?Icons.explore_outlined:Icons.arrow_forward_rounded),label:Text(step==last?'Начать путешествие':'Далее'),style:FilledButton.styleFrom(minimumSize:const Size(0,56)))),
       ])),
     ])))));
   }
