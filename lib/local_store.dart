@@ -17,18 +17,33 @@ class LocalStore {
   static Future<LocalStore> open(SharedPreferences legacy) async {
     final dir = await getApplicationSupportDirectory();
     await dir.create(recursive: true);
-    final db = sqlite3.open('${dir.path}${Platform.pathSeparator}cityway.sqlite');
+    return openAt('${dir.path}${Platform.pathSeparator}cityway.sqlite', legacy);
+  }
+
+  /// Explicit path for isolated tests and local recovery tools.
+  static LocalStore openAt(String path, SharedPreferences legacy) {
+    final db = sqlite3.open(path);
     try {
+      db.execute('PRAGMA busy_timeout = 3000');
       db.execute('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
       db.execute('CREATE TABLE IF NOT EXISTS entries (collection TEXT NOT NULL, position INTEGER NOT NULL, value TEXT NOT NULL, PRIMARY KEY(collection, position))');
       final store = LocalStore._(db);
       if (store._readSetting('_migration_v1') != true) {
         final old = <String, Object?>{};
-        for (final key in keys) {
+        for (final key in backupKeys) {
           final value = legacy.get(key);
           if (value != null) old[key] = value;
         }
         store._write({...old, '_migration_v1': true});
+      }
+      // Warm the comparison cache after opening so the first profile edit
+      // does not rewrite already stored photos or thousands of OSM rows.
+      for(final key in backupKeys){
+        final value=store._read(key);
+        if(value!=null){
+          final normalized=collections.contains(key)&&value is String?jsonDecode(value):value;
+          store._lastWritten[key]=jsonEncode(normalized);
+        }
       }
       return store;
     } catch (_) {
@@ -60,7 +75,8 @@ class LocalStore {
     final changed=<String,Object?>{};
     final encoded=<String,String>{};
     for(final entry in values.entries){
-      final value=jsonEncode(entry.value);
+      final normalized=collections.contains(entry.key)&&entry.value is String?jsonDecode(entry.value as String):entry.value;
+      final value=jsonEncode(normalized);
       if(_lastWritten[entry.key]!=value){
         changed[entry.key]=entry.value;
         encoded[entry.key]=value;
