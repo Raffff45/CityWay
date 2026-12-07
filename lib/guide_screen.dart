@@ -111,15 +111,15 @@ class _GuideScreenState extends State<GuideScreen>{
     'Кофе'=>'coffee','Рестораны'=>'restaurant','Культура'=>'review_40','Парки'=>'picnic','Отдых'=>'kok',_=>'evening'};
   Widget image(String key,{double height=125})=>ClipRRect(borderRadius:BorderRadius.circular(18),
     child:Image.asset(localPhoto(key),height:height,width:double.infinity,fit:BoxFit.cover,
-      errorBuilder:(_,__,___)=>SizedBox(height:height,child:ColoredBox(color:c.primaryContainer))));
+      errorBuilder:(_,__,___)=>Image.asset(localPhoto('evening'),height:height,width:double.infinity,fit:BoxFit.cover,errorBuilder:(_,__,___)=>SizedBox(height:height,child:ColoredBox(color:c.primaryContainer)))));
   Widget section(String title,Widget child){
     return Container(margin:const EdgeInsets.only(bottom:12),padding:const EdgeInsets.all(16),
       decoration:BoxDecoration(color:c.surface,borderRadius:BorderRadius.circular(22),border:Border.all(color:c.outlineVariant)),
       child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(title,style:Theme.of(context).textTheme.titleMedium),const SizedBox(height:12),child]));
   }
-  Widget hero(String title,String subtitle,{String eyebrow='ПЕРСОНАЛЬНЫЙ ГИД',String photo='kok'}){
+  Widget hero(String title,String subtitle,{String eyebrow='ПЕРСОНАЛЬНЫЙ ГИД',String photo='guide_almaty'}){
     return ClipRRect(borderRadius:BorderRadius.circular(28),child:Stack(children:[
-      Positioned.fill(child:Image.asset(localPhoto(photo),fit:BoxFit.cover,errorBuilder:(_,__,___)=>ColoredBox(color:c.primary))),
+      Positioned.fill(child:Image.asset(localPhoto(photo),fit:BoxFit.cover,errorBuilder:(_,__,___)=>Image.asset(localPhoto('kok'),fit:BoxFit.cover,errorBuilder:(_,__,___)=>ColoredBox(color:c.primary)))),
       Positioned.fill(child:DecoratedBox(decoration:BoxDecoration(gradient:LinearGradient(
         begin:Alignment.topLeft,end:Alignment.bottomRight,
         colors:[Color.lerp(c.primary,Colors.black,.73)!.withValues(alpha:.97),Color.lerp(c.primary,Colors.black,.45)!.withValues(alpha:.82)])))),
@@ -145,7 +145,7 @@ class _GuideScreenState extends State<GuideScreen>{
           Text(name,style:const TextStyle(fontSize:17,fontWeight:FontWeight.w800)),
           Text(desc,style:TextStyle(fontSize:12,color:c.onSurfaceVariant,height:1.35)),
         ])),Icon(Icons.chevron_right,color:c.primary),
-      ])))))));
+      ]))))));
   }
   List<Widget> introduction()=>[
     CityReveal(child:hero('${widget.traveler}, открой Алматы по-своему','Не знаешь, куда сходить? Расскажи, какой день тебе хочется провести. CityWay подберёт места, соберёт их в последовательную прогулку и рассчитает примерное время и расходы.')),
@@ -153,10 +153,10 @@ class _GuideScreenState extends State<GuideScreen>{
     Text('Какое сегодня настроение?',style:Theme.of(context).textTheme.headlineSmall),
     const SizedBox(height:5),Text('Выбери сценарий или создай свой маршрут.',style:TextStyle(color:c.onSurfaceVariant)),
     const SizedBox(height:12),
-    scenario('Лёгкая прогулка','Парки, культура и чашка кофе · 4 часа','picnic',Icons.park_rounded,()=>preset({'Парки','Культура','Кофе'},7000,4,'relaxed'),0),
+    scenario('Лёгкая прогулка','Парки, культура и чашка кофе · 4 часа','guide_walk',Icons.park_rounded,()=>preset({'Парки','Культура','Кофе'},7000,4,'relaxed'),0),
     scenario('Гастрономический день','Кофейни и рестораны · 6 часов','restaurant',Icons.restaurant_rounded,()=>preset({'Рестораны','Кофе'},20000,6,'balanced'),1),
     scenario('История города','Архитектура, театры и музеи · 6 часов','review_40',Icons.museum_rounded,()=>preset({'Культура','Места','Парки'},9000,6,'balanced'),2),
-    scenario('День впечатлений','Развлечения и красивые места · 8 часов','kok',Icons.landscape_rounded,()=>preset({'Отдых','Парки','Кофе','Места'},18000,8,'active'),3),
+    scenario('День впечатлений','Развлечения и красивые места · 8 часов','guide_panorama',Icons.landscape_rounded,()=>preset({'Отдых','Парки','Кофе','Места'},18000,8,'active'),3),
     scenario('Без лишних расходов','Парки и городские места · 4 часа','evening',Icons.savings_outlined,()=>preset({'Парки','Места'},0,4,'relaxed'),4),
     const SizedBox(height:12),FilledButton.icon(onPressed:()=>go(1),icon:const Icon(Icons.tune),label:const Text('Настроить свой день')),
   ];
@@ -231,7 +231,7 @@ class _GuideScreenState extends State<GuideScreen>{
             IconButton(tooltip:'Ниже',onPressed:generating||index==total-1?null:()=>reorder(index,1),icon:const Icon(Icons.arrow_downward,size:18)),
             IconButton(tooltip:'Убрать место',onPressed:generating?null:()=>remove(index),icon:const Icon(Icons.close,size:18)),
           ]),
-        ]))))),
+        ])))),
       ])));
   }
   Future<void> copyPlan(GuidePlan p)async{
@@ -278,7 +278,7 @@ class _GuideScreenState extends State<GuideScreen>{
   @override Widget build(BuildContext context){
     final p=plan;
     return Scaffold(appBar:AppBar(title:const Text('Мой идеальный день'),
-      leading:BackButton(onPressed:generating?null:(){if(step>0){go(step==2?1:0);}else{Navigator.pop(context);}})),
+      leading:BackButton(onPressed:(){if(generating)return;if(step>0){go(step==2?1:0);}else{Navigator.pop(context);}})),
       body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:560),child:Column(children:[
         Padding(padding:const EdgeInsets.fromLTRB(16,8,16,8),child:stepper()),
         if(generating)const LinearProgressIndicator(),
