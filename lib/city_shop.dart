@@ -58,7 +58,7 @@ class _CityShopState extends State<CityShop>{
     return Scaffold(appBar:AppBar(title:const Text('Магазин CityCoins')),
       body:SafeArea(child:Center(child:ConstrainedBox(
         constraints:const BoxConstraints(maxWidth:560),
-        child:ListView(padding:const EdgeInsets.all(20),children:[
+        child:ListView(key:const ValueKey('city-shop-list'),padding:const EdgeInsets.all(20),children:[
           Container(padding:const EdgeInsets.all(22),
             decoration:BoxDecoration(borderRadius:BorderRadius.circular(28),
               gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,
@@ -163,9 +163,9 @@ class _CityShopState extends State<CityShop>{
         else Row(children:[const CityCoin(size:19),const SizedBox(width:5),Expanded(child:Text('${item.price}',style:CityFonts.mono(fontSize:17,color:c.onSurface)))]),
         if(!owned&&!affordable)Padding(padding:const EdgeInsets.only(top:4),child:Text('Не хватает ${item.price-wallet.balance}',style:TextStyle(fontSize:11,color:c.onSurfaceVariant))),
         const SizedBox(height:8),
-        SizedBox(width:double.infinity,child:OutlinedButton(onPressed:()=>Navigator.pop(context,item),child:const Text('Примерить'))),
+        SizedBox(width:double.infinity,child:OutlinedButton(key:ValueKey('try-on-${item.id}'),onPressed:()=>Navigator.pop(context,item),child:const Text('Примерить'))),
         const SizedBox(height:4),
-        SizedBox(width:double.infinity,child:FilledButton.tonal(onPressed:owned||affordable?()=>act(item):null,
+        SizedBox(width:double.infinity,child:FilledButton.tonal(key:ValueKey('buy-${item.id}'),onPressed:owned||affordable?()=>act(item):null,
           child:Text(owned?(active?'Снять':'Применить'):'Купить'))),
       ]));
   }
