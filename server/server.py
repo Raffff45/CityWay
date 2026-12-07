@@ -18,6 +18,11 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, salt BLOB NOT NULL, password BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS posts(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, place TEXT NOT NULL, place_name TEXT NOT NULL, body TEXT NOT NULL, rating INTEGER CHECK(rating BETWEEN 1 AND 5), photo TEXT, created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS profiles(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, display_name TEXT NOT NULL, bio TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS likes(post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, PRIMARY KEY(post_id,user_id));
+CREATE TABLE IF NOT EXISTS comments(id INTEGER PRIMARY KEY, post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, body TEXT NOT NULL, created TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS comment_post ON comments(post_id,id);
+CREATE TABLE IF NOT EXISTS comment_reports(comment_id INTEGER NOT NULL REFERENCES comments(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, created TEXT NOT NULL, PRIMARY KEY(comment_id,user_id));
 CREATE UNIQUE INDEX IF NOT EXISTS one_review ON posts(user_id,place) WHERE rating IS NOT NULL;
 CREATE TABLE IF NOT EXISTS reports(post_id INTEGER REFERENCES posts(id) ON DELETE CASCADE, user_id INTEGER REFERENCES users(id) ON DELETE CASCADE, created TEXT NOT NULL, PRIMARY KEY(post_id,user_id));
 """
@@ -95,6 +100,8 @@ class Handler(BaseHTTPRequestHandler):
         row=db.execute("SELECT u.id,u.username FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires>?",(digest(auth[7:]),int(time.time()))).fetchone()
         if not row: raise ApiError(401,"Сессия завершена. Войдите снова.")
         return row
+    def viewer(self,db):
+        return self.user(db)["id"] if self.headers.get("Authorization") else None
     def do_GET(self): self.handle_api("GET")
     def do_POST(self): self.handle_api("POST")
     def do_DELETE(self): self.handle_api("DELETE")
@@ -137,11 +144,83 @@ class Handler(BaseHTTPRequestHandler):
             db.execute("INSERT INTO sessions VALUES(?,?,?)",(digest(token),uid,int(time.time())+86400*7))
             return 200,{"token":token,"username":user}
         if method=="GET" and path=="/v1/feed":
+            viewer=self.viewer(db)
             place=query.get("place",[None])[0]
-            where="WHERE p.place=?" if place else ""; args=(place,) if place else ()
-            rows=db.execute("SELECT p.id,u.username,p.place,p.place_name AS placeName,p.body,p.rating,p.photo,p.created FROM posts p JOIN users u ON u.id=p.user_id "+where+" ORDER BY p.id DESC LIMIT 20",args).fetchall()
-            avg=db.execute("SELECT AVG(p.rating),COUNT(p.rating) FROM posts p "+where,args).fetchone()
-            return 200,{"posts":[dict(r) for r in rows],"average":avg[0],"count":avg[1]}
+            author=query.get("author",[None])[0]
+            cursor=query.get("before",[None])[0]
+            clauses=[]; args=[]
+            if place: clauses.append("p.place=?"); args.append(place)
+            if author: clauses.append("u.username=?"); args.append(author.lower())
+            where=" WHERE "+" AND ".join(clauses) if clauses else ""
+            avg=db.execute("SELECT AVG(p.rating),COUNT(p.rating) FROM posts p JOIN users u ON u.id=p.user_id"+where,args).fetchone()
+            if cursor is not None:
+                if not cursor.isdecimal() or len(cursor)>18: raise ApiError(400,"Некорректная страница")
+                clauses.append("p.id<?"); args.append(int(cursor))
+            where=" WHERE "+" AND ".join(clauses) if clauses else ""
+            rows=db.execute("""SELECT p.id,u.username,COALESCE(pr.display_name,u.username) AS displayName,p.place,p.place_name AS placeName,p.body,p.rating,p.photo,p.created,
+                (SELECT COUNT(*) FROM likes l WHERE l.post_id=p.id) AS likes,
+                (SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id) AS comments,
+                EXISTS(SELECT 1 FROM likes l WHERE l.post_id=p.id AND l.user_id=?) AS liked
+                FROM posts p JOIN users u ON u.id=p.user_id LEFT JOIN profiles pr ON pr.user_id=u.id"""+where+" ORDER BY p.id DESC LIMIT 21",[viewer,*args]).fetchall()
+            # Limit response payload to twenty photos and use a stable ID cursor.
+            page=rows[:20]
+            return 200,{"posts":[dict(r) for r in page],"average":avg[0],"count":avg[1],"next":page[-1]["id"] if len(rows)>20 else None}
+        if method=="POST" and path=="/v1/profile":
+            user=self.user(db); data=self.body()
+            display=data.get("displayName"); bio=data.get("bio","")
+            if not isinstance(display,str) or not 1<=len(display.strip())<=40 or not isinstance(bio,str) or len(bio.strip())>200:
+                raise ApiError(400,"Имя: 1–40 символов; описание: до 200")
+            db.execute("INSERT INTO profiles(user_id,display_name,bio) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET display_name=excluded.display_name,bio=excluded.bio",(user["id"],display.strip(),bio.strip()))
+            return 200,{"ok":True}
+        profile=re.fullmatch(r"/v1/profiles/([A-Za-z0-9_]{3,30})",path)
+        if method=="GET" and profile:
+            row=db.execute("""SELECT u.username,COALESCE(pr.display_name,u.username) AS displayName,COALESCE(pr.bio,'') AS bio,
+                (SELECT COUNT(*) FROM posts p WHERE p.user_id=u.id) AS posts,
+                (SELECT COUNT(*) FROM posts p WHERE p.user_id=u.id AND p.rating IS NOT NULL) AS reviews
+                FROM users u LEFT JOIN profiles pr ON pr.user_id=u.id WHERE u.username=?""",(profile[1].lower(),)).fetchone()
+            if not row: raise ApiError(404,"Профиль не найден")
+            return 200,dict(row)
+        interaction=re.fullmatch(r"/v1/posts/([0-9]{1,18})/(like|comments)",path)
+        if interaction:
+            ident=int(interaction[1]); action=interaction[2]
+            if not db.execute("SELECT 1 FROM posts WHERE id=?",(ident,)).fetchone(): raise ApiError(404,"Публикация не найдена")
+            if action=="like" and method=="POST":
+                user=self.user(db); self.server.rate(("like",user["id"]),60,60)
+                value=self.body().get("liked")
+                if type(value) is not bool: raise ApiError(400,"Некорректная реакция")
+                if value: db.execute("INSERT OR IGNORE INTO likes VALUES(?,?)",(ident,user["id"]))
+                else: db.execute("DELETE FROM likes WHERE post_id=? AND user_id=?",(ident,user["id"]))
+                return 200,{"liked":value,"likes":db.execute("SELECT COUNT(*) FROM likes WHERE post_id=?",(ident,)).fetchone()[0]}
+            if action=="comments" and method=="GET":
+                before=query.get("before",[None])[0]
+                args=[ident]
+                clause=""
+                if before is not None:
+                    if not before.isdecimal() or len(before)>18: raise ApiError(400,"Некорректная страница")
+                    clause=" AND c.id<?";args.append(int(before))
+                rows=db.execute("""SELECT c.id,u.username,COALESCE(pr.display_name,u.username) AS displayName,c.body,c.created
+                    FROM comments c JOIN users u ON u.id=c.user_id LEFT JOIN profiles pr ON pr.user_id=u.id
+                    WHERE c.post_id=?"""+clause+" ORDER BY c.id DESC LIMIT 51",args).fetchall()
+                page=rows[:50]
+                return 200,{"comments":[dict(r) for r in page],"next":page[-1]["id"] if len(rows)>50 else None}
+            if action=="comments" and method=="POST":
+                user=self.user(db); self.server.rate(("comment",user["id"]),20,60)
+                body=self.body().get("body")
+                if not isinstance(body,str) or not 1<=len(body.strip())<=400: raise ApiError(400,"Комментарий: от 1 до 400 символов")
+                cid=db.execute("INSERT INTO comments(post_id,user_id,body,created) VALUES(?,?,?,?)",(ident,user["id"],body.strip(),now())).lastrowid
+                return 201,{"id":cid}
+        comment=re.fullmatch(r"/v1/comments/([0-9]{1,18})(/report)?",path)
+        if comment:
+            user=self.user(db); ident=int(comment[1])
+            row=db.execute("SELECT user_id FROM comments WHERE id=?",(ident,)).fetchone()
+            if not row: raise ApiError(404,"Комментарий не найден")
+            if method=="DELETE" and not comment[2]:
+                if row[0]!=user["id"]: raise ApiError(403,"Нельзя удалить чужой комментарий")
+                db.execute("DELETE FROM comments WHERE id=?",(ident,));return 200,{"ok":True}
+            if method=="POST" and comment[2]:
+                if row[0]==user["id"]: raise ApiError(400,"Нельзя пожаловаться на свой комментарий")
+                self.server.rate(("report",user["id"]),10,60)
+                db.execute("INSERT OR IGNORE INTO comment_reports VALUES(?,?,?)",(ident,user["id"],now()));return 200,{"ok":True}
         if method=="POST" and path=="/v1/logout":
             self.user(db); db.execute("DELETE FROM sessions WHERE token=?",(digest(self.headers["Authorization"][7:]),)); return 200,{"ok":True}
         if method=="POST" and path=="/v1/posts":

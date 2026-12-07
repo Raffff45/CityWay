@@ -12,3 +12,6 @@ For actual deployment, bind behind an HTTPS reverse proxy with persistent disk, 
 Backend tests: python -m unittest discover -s server -v
 
 Administrator on the server host: `python server/moderate.py reports` and `python server/moderate.py remove-post ID`. Automated checks build a debug APK after passing Flutter and Python tests. Local Windows startup uses two terminals; no cloud service or paid API is required for local demonstration. Public deployment remains a separate task.
+
+## 0.8
+Public profiles, one reaction per account/post (idempotent like/unlike), comments, ownership checks, comment reports, paged feed, and editable server URL inside Community. Existing databases are migrated by CREATE TABLE IF NOT EXISTS. Moderator commands: `python server/moderate.py comment-reports`, `python server/moderate.py remove-comment ID`. HTTPS endpoint still needs independent deployment; no credentials or private local diary uploaded. No background push notifications yet.
