@@ -59,6 +59,15 @@ class CityWay extends StatefulWidget {
 }
 class _CityWayState extends State<CityWay> {
   final navigatorKey=GlobalKey<NavigatorState>();
+  Set<String> stitchPhotos=const {};
+  Future<void> loadStitchPhotos() async {
+    try {
+      final manifest=await AssetManifest.loadFromAssetBundle(rootBundle);
+      final available=manifest.listAssets().where((path)=>path.startsWith('assets/photos/stitch_')&&path.endsWith('.jpg'))
+        .map((path)=>path.split('/').last.replaceFirst('.jpg','')).where(StitchPhotos.isKey).toSet();
+      if(mounted&&available.isNotEmpty)setState(()=>stitchPhotos=available);
+    } catch (_) { /* The optional illustration pack is not required to launch. */ }
+  }
   OverlayEntry? celebrationEntry;
   final celebrated=<String>{};
   CityWallet wallet=CityWallet();
@@ -91,7 +100,7 @@ class _CityWayState extends State<CityWay> {
   final mapController=MapController(); final search=TextEditingController();
   LocalStore get prefs=>widget.prefs;
   List<Map<String,dynamic>> readMaps(String key){try{return (jsonDecode(prefs.getString(key)??'[]') as List).map((x)=>Map<String,dynamic>.from(x as Map)).toList();}catch(_){return [];}}
-  @override void initState(){super.initState();readLocal();celebrated.addAll(unlockedAchievements());CityFonts.load().then((ready){if(ready&&mounted)setState((){});});}
+  @override void initState(){super.initState();readLocal();celebrated.addAll(unlockedAchievements());loadStitchPhotos();CityFonts.load().then((ready){if(ready&&mounted)setState((){});});}
   void readLocal(){dataRevision++;onboarded=prefs.getBool('onboarded')??false;name=prefs.getString('name')??'Путешественник';dark=prefs.getBool('dark')??false;photo=prefs.getString('avatar');mode=RouteService.personalMode(prefs.getString('mode'));places=<String,Place>{for(final p in readMaps('osm').map(Place.new)) p.id:p,for(final p in initialCatalog.map(Place.new)) p.id:p}.values.toList();placeIndex={for(final p in places)p.id:p};tripDate=GuideConfig.validDate(prefs.getString('trip_date'));try{visitDates=Map<String,String>.from(jsonDecode(prefs.getString('visit_dates')??'{}') as Map);}catch(_){visitDates={};}favorites=(prefs.getStringList('favorites')??[]).toSet();visited=(prefs.getStringList('visited')??[]).toSet();stops=prefs.getStringList('stops')??[];posts=readMaps('posts');reviews=readMaps('reviews');savedRoutes=readMaps('savedRoutes');collections=PlaceCollection.decode(prefs.getString('place_collections'));recentPlaces=RecentPlaces.normalize(prefs.getStringList('recent_places')??[]);expenses=TravelExpense.decode(prefs.getString('travel_expenses'));travelBudget=TravelExpense.readBudget(prefs.getString('travel_budget'));wallet=CityWallet.decode(prefs.getString('city_wallet'));if(collectCoins()>0){try{prefs.save({'city_wallet':wallet.encode()});}catch(e,st){FlutterError.reportError(FlutterErrorDetails(exception:e,stack:st,library:'CityWay wallet'));}}}
   @override void dispose(){celebrationEntry?.remove();celebrationEntry?.dispose();celebrationEntry=null;profileScroll.dispose();search.dispose();gallerySearch.dispose();discoverScroll.dispose();mapSearch.dispose();mapController.dispose();super.dispose();}
   void persist(){
@@ -533,7 +542,15 @@ class _CityWayState extends State<CityWay> {
       ))),
     );
   }
+  List<String> stitchKeys(Place p){
+    if(stitchPhotos.isEmpty)return const [];
+    final exact=StitchPhotos.landmarks[p.id];
+    if(exact!=null){final key=StitchPhotos.key(exact);return stitchPhotos.contains(key)?[key]:const [];}
+    return StitchPhotos.candidates(p.id,p.category,stitchPhotos);
+  }
   String imageKey(Place p){
+    final images=stitchKeys(p);
+    if(images.isNotEmpty)return images.first;
     if(p.id=='kok_tobe_tower')return 'kok';
     if(p.id=='panfilov_park'||p.id=='cathedral')return 'park';
     final lower=p.name.toLowerCase();
@@ -550,6 +567,8 @@ class _CityWayState extends State<CityWay> {
     };
   }
   List<String> galleryKeys(Place p){
+    final images=stitchKeys(p);
+    if(images.isNotEmpty)return images.take(3).toList(growable:false);
     final first=imageKey(p);
     final alternatives=switch(p.category){
       'Кофе'=>const ['coffee','pastry','restaurant'],
@@ -563,10 +582,10 @@ class _CityWayState extends State<CityWay> {
   }
   Widget picture(String key,{double height=144,double? width,double radius=16,bool network=false}){
     final mapped=switch(key){'mountain'=>'kok','interior'=>'restaurant','generic'||'gallery'=>'evening',_=>key};
-    final isReviewImage=RegExp(r'^review_(0[1-9]|[1-4][0-9]|5[01])$').hasMatch(mapped); final path=generatedPhotoKeys.contains(mapped)||isReviewImage?localPhoto(mapped):localPhoto('evening');
+    final isReviewImage=RegExp(r'^review_(0[1-9]|[1-4][0-9]|5[01])$').hasMatch(mapped); final path=generatedPhotoKeys.contains(mapped)||isReviewImage||stitchPhotos.contains(mapped)?localPhoto(mapped):localPhoto('evening');
     return ClipRRect(borderRadius:BorderRadius.circular(radius),child:Stack(children:[
-      Image.asset(path,height:height,width:width??double.infinity,fit:BoxFit.cover,cacheWidth:height<=100?384:960,frameBuilder:(context,child,frame,sync){if(sync)return child;return SizedBox(height:height,width:width??double.infinity,child:AnimatedSwitcher(duration:cityDuration(context,240),child:frame==null?const CitySkeleton(key:ValueKey('loading')):KeyedSubtree(key:const ValueKey('photo'),child:child)));},errorBuilder:(context,error,stack)=>Container(height:height,width:width??double.infinity,color:const Color(0xffdedff3),child:const Icon(Icons.image_outlined,color:purple))),
-      if(height>=100)Positioned(bottom:6,right:6,child:Container(padding:const EdgeInsets.symmetric(horizontal:6,vertical:3),decoration:BoxDecoration(color:const Color(0x991b2032),borderRadius:BorderRadius.circular(20)),child:const Text('ИИ-иллюстрация',style:TextStyle(fontSize:9,color:Colors.white))))
+      Image.asset(path,height:height,width:width??double.infinity,fit:BoxFit.cover,cacheWidth:height<=100?320:640,frameBuilder:(context,child,frame,sync){if(sync)return child;return SizedBox(height:height,width:width??double.infinity,child:AnimatedSwitcher(duration:cityDuration(context,240),child:frame==null?const CitySkeleton(key:ValueKey('loading')):KeyedSubtree(key:const ValueKey('photo'),child:child)));},errorBuilder:(context,error,stack)=>Container(height:height,width:width??double.infinity,color:const Color(0xffdedff3),child:const Icon(Icons.image_outlined,color:purple))),
+      if(height>=100)Positioned(bottom:6,right:6,child:Container(padding:const EdgeInsets.symmetric(horizontal:6,vertical:3),decoration:BoxDecoration(color:const Color(0xb31b2032),borderRadius:BorderRadius.circular(20)),child:const Text('ИИ-иллюстрация',style:TextStyle(fontSize:9,color:Colors.white))))
     ]));
   }
   Widget placeImage(Place p,{double height=144,double? width,double radius=16})=>picture(imageKey(p),height:height,width:width,radius:radius);
