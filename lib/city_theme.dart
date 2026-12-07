@@ -7,10 +7,11 @@ const cityInk = Color(0xff181523);
 
 ThemeData cityTheme(bool dark, {Color? accent}) {
   final custom = accent != null;
-  final seeded = ColorScheme.fromSeed(seedColor: accent ?? cityViolet, brightness: dark ? Brightness.dark : Brightness.light);
+  final seed = accent ?? cityViolet;
+  final seeded = ColorScheme.fromSeed(seedColor: seed, brightness: dark ? Brightness.dark : Brightness.light);
   final primary = custom ? seeded.primary : (dark ? const Color(0xffa78bfa) : cityViolet);
-  final ground = custom ? Color.alphaBlend((accent ?? cityViolet).withValues(alpha:dark ? .16:.09),dark?const Color(0xff101419):Colors.white) : (dark ? const Color(0xff12101c) : const Color(0xfff7f5fc));
-  final surface = custom ? Color.alphaBlend((accent ?? cityViolet).withValues(alpha:dark ? .14:.045),dark?const Color(0xff22262b):Colors.white) : (dark ? const Color(0xff191626) : Colors.white);
+  final ground = custom ? Color.alphaBlend(seed.withValues(alpha:dark ? .16:.09),dark?const Color(0xff101419):Colors.white) : (dark ? const Color(0xff12101c) : const Color(0xfff7f5fc));
+  final surface = custom ? Color.alphaBlend(seed.withValues(alpha:dark ? .14:.045),dark?const Color(0xff22262b):Colors.white) : (dark ? const Color(0xff191626) : Colors.white);
   final text = custom ? seeded.onSurface : (dark ? const Color(0xffece8f6) : cityInk);
   final muted = custom ? seeded.onSurfaceVariant : (dark ? const Color(0xffc7c0da) : const Color(0xff494359));
   final line = custom ? Color.alphaBlend(primary.withValues(alpha:.20),surface) : (dark ? const Color(0xff423c59) : const Color(0xffccc4df));
