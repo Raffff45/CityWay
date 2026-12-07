@@ -79,6 +79,29 @@ class _CityWayState extends State<CityWay> {
   int dataRevision=0;
   Object? filterKey;
   List<Place> filteredCache=[];
+  List<Place>? _orderedSource;
+  List<Place> _orderedCatalog=const [];
+  bool? _orderedCurated;
+  List<Place>? _clusterSource;
+  Object? _clusterKey;
+  List<MapGroup<Place>> _clusterCache=const [];
+  List<Place> get orderedCatalog {
+    final result=filtered;
+    final curatedMode=sort=='Название'&&query.isEmpty&&category=='Все';
+    if(identical(result,_orderedSource)&&_orderedCurated==curatedMode)return _orderedCatalog;
+    final highlights=curatedMode?catalogHighlights.where(result.contains).toSet():<Place>{};
+    _orderedSource=result;_orderedCurated=curatedMode;
+    _orderedCatalog=List.unmodifiable([...highlights,...result.where((p)=>!highlights.contains(p))]);
+    return _orderedCatalog;
+  }
+  List<MapGroup<Place>> get mapClusters {
+    final result=filtered;
+    final key=(showMapPlaces,selectedPlaceId,mapZoom.floor(),mapZoom<15);
+    if(identical(_clusterSource,result)&&_clusterKey==key)return _clusterCache;
+    final groups=groupMapPoints(visibleMapItems(result,enabled:showMapPlaces,selected:selectedPlaceId==null?null:find(selectedPlaceId!)),(p)=>p.point,mapZoom,keepSeparate:(p)=>p.id==selectedPlaceId,cellSize:mapZoom<15?72:54);
+    _clusterSource=result;_clusterKey=key;_clusterCache=List.unmodifiable(groups);
+    return _clusterCache;
+  }
   int catalogProgress=0;
   final bundledIds=initialCatalog.map((p)=>p['id']).toSet();
   Map<String,String> visitDates={};
@@ -590,12 +613,21 @@ class _CityWayState extends State<CityWay> {
   String distanceText(Place p)=>gps==null?'GPS не включён':distance(p)<1?'${(distance(p)*1000).round()} м':'${distance(p).toStringAsFixed(1)} км';
   String displayName(Place p)=>p.id=='osm/node/5247289512'?'Nedelka Coffee':p.id=='kok_tobe_tower'?'Кок-Тобе':p.name;
   String? get featuredId=>selectedPlaceId;
-  List<PersonalSuggestion> get personalSuggestions=>PersonalService.recommend(
-    catalog:places.map((p)=>GuideOption(p.id,displayName(p),p.category,p.point,favorite:favorites.contains(p.id),visited:visited.contains(p.id))).toList(),
-    interests:(prefs.getStringList('guide_interests')??[]).toSet(),
-    ratings:{for(final r in reviews)if(r['place'] is String&&r['rating'] is num)r['place'] as String:(r['rating'] as num).toDouble()},
-    origin:gps,
-  );
+  Object? _recommendationKey;
+  List<PersonalSuggestion> _recommendationCache=const [];
+  List<PersonalSuggestion> get personalSuggestions {
+    final interests=(prefs.getStringList('guide_interests')??[]).toSet();
+    final key=(dataRevision,gps?.latitude,gps?.longitude,(interests.toList()..sort()).join('|'));
+    if(_recommendationKey==key)return _recommendationCache;
+    final result=PersonalService.recommend(
+      catalog:places.map((p)=>GuideOption(p.id,displayName(p),p.category,p.point,favorite:favorites.contains(p.id),visited:visited.contains(p.id))).toList(),
+      interests:interests,
+      ratings:{for(final r in reviews)if(r['place'] is String&&r['rating'] is num)r['place'] as String:(r['rating'] as num).toDouble()},
+      origin:gps,
+    );
+    _recommendationKey=key;_recommendationCache=List.unmodifiable(result);
+    return _recommendationCache;
+  }
   Widget personalRecommendations(BuildContext c){
     final suggested=personalSuggestions;
     if(suggested.isEmpty)return const SizedBox.shrink();
@@ -907,9 +939,7 @@ class _CityWayState extends State<CityWay> {
       Text(label,style:const TextStyle(fontSize:15,fontWeight:FontWeight.w800)),gap(3),muted(c,subtitle,maxLines:1),
     ]))));
   Widget discover(BuildContext c){
-    final result=filtered;
-    final curated=sort=='Название'&&query.isEmpty&&category=='Все'?catalogHighlights.where((p)=>result.contains(p)).toList():<Place>[];
-    final list=[...curated,...result.where((p)=>!curated.contains(p))];
+    final list=orderedCatalog;
     final showHero=query.isEmpty&&category=='Все'&&!onlyFavorites&&!onlyUnvisited&&!highRating&&nearbyKm==null;
     return Column(children:[
       Padding(padding:const EdgeInsets.fromLTRB(16,12,16,10),child:Column(children:[
@@ -986,8 +1016,6 @@ class _CityWayState extends State<CityWay> {
       ]));
   }
   double mapZoom=13;
-  List<Place> get mapPlaces=>visibleMapItems(filtered,
-    enabled:showMapPlaces,selected:selectedPlaceId==null?null:find(selectedPlaceId!));
   void toggleMapPlaces(){setState(()=>showMapPlaces=!showMapPlaces);}
 
   void openMapGroup(BuildContext c,MapGroup<Place> group){
@@ -1023,7 +1051,7 @@ class _CityWayState extends State<CityWay> {
       )));
   }
   Widget cityMap(BuildContext c,{bool preview=false}){
-    final groups=preview||tab!=1?<MapGroup<Place>>[]:groupMapPoints(mapPlaces,(p)=>p.point,mapZoom,keepSeparate:(p)=>p.id==selectedPlaceId,cellSize:mapZoom<15?72:54);
+    final groups=preview||tab!=1?<MapGroup<Place>>[]:mapClusters;
     final items=preview?routeStops:groups.where((g)=>g.items.length==1).map((g)=>g.items.single).toList();
     return FlutterMap(key:preview?ValueKey('preview-${stops.join(',')}-${gps?.latitude}-${gps?.longitude}'):const ValueKey('city-map'),mapController:preview?null:mapController,options:MapOptions(initialCenter:preview&&routeStops.isNotEmpty?routeStops.first.point:center,initialZoom:13,initialCameraFit:preview&&routeStops.length>1?CameraFit.coordinates(coordinates:[if(gps!=null)gps!,...routeStops.map((p)=>p.point)],padding:const EdgeInsets.all(30),maxZoom:15):null,onTap:preview?null:(_,__){if(selectedPlaceId!=null)setState(()=>selectedPlaceId=null);},onPositionChanged:preview?null:(camera,gesture){if(camera.zoom.floor()!=mapZoom.floor()||(camera.zoom>=15)!=(mapZoom>=15)){setState(()=>mapZoom=camera.zoom);}else{mapZoom=camera.zoom;}}),children:[
       ColorFiltered(colorFilter:ColorFilter.matrix(dark?darkMapMatrix:lightMapMatrix),child:TileLayer(urlTemplate:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',userAgentPackageName:'kz.cityway.cityway')),
