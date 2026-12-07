@@ -95,13 +95,13 @@ class LocalStore {
     }
   }
 
-  static const backupKeys=[...keys,'mode','guide_config','trip_date','visit_dates','place_collections','recent_places','travel_expenses','travel_budget'];
+  static const backupKeys=[...keys,'mode','guide_config','trip_date','visit_dates','place_collections','recent_places','travel_expenses','travel_budget','city_wallet'];
   Map<String,Object?> snapshot()=>{for(final k in backupKeys)k:_read(k)};
   void restoreSnapshot(Map<String,Object?> values){
     // All keys are explicitly whitelisted, including null settings. No SQL
     // or arbitrary settings supplied by the backup can be executed.
     if(!backupKeys.every(values.containsKey))throw const FormatException('Неполная резервная копия');
-    _write({for(final k in backupKeys)k:values[k]});
+    _write({for(final k in backupKeys)if(k!='city_wallet'||values[k]!=null)k:values[k]});
   }
   void save(Map<String, Object?> values) => _write(values);
   void setStringList(String key, List<String> value) => _write({key: value});
