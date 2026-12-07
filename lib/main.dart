@@ -1181,11 +1181,11 @@ class _CityWayState extends State<CityWay> {
   void galleryDetail(BuildContext c,Map<String,dynamic> p){
     final place=find(p['place'].toString());
     final images=GalleryAlbum.photos(p);
-    Navigator.of(c).push(MaterialPageRoute<void>(builder:(ctx)=>Scaffold(
-      appBar:AppBar(title:Text(place==null?'Моё впечатление':displayName(place))),
+    Navigator.of(c).push(CityDetailRoute<void>(reduced:MediaQuery.disableAnimationsOf(c),builder:(ctx)=>Scaffold(
+      appBar:AppBar(title:const Text('Моё воспоминание')),
       body:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:560),child:ListView(padding:const EdgeInsets.all(16),children:[
         if(images.isNotEmpty)GalleryPhotoStrip(images:images),
-        gap(),muted(ctx,p['date']?.toString().split('T').first??'Дата не указана'),gap(8),Text(p['body'].toString(),style:const TextStyle(fontSize:16,height:1.5)),gap(20),
+        gap(16),Text(place==null?'Алматы':displayName(place),style:CityFonts.editorial(fontSize:29,color:colors(ctx).onSurface,height:1.18)),gap(8),muted(ctx,p['date']?.toString().split('T').first??'Дата не указана'),gap(14),panel(ctx,Text(p['body'].toString(),style:const TextStyle(fontSize:16,height:1.55)),padding:const EdgeInsets.all(18)),gap(20),
         if(place!=null)OutlinedButton.icon(onPressed:()=>detail(ctx,place),icon:const Icon(Icons.place_outlined),label:const Text('Открыть место')),
         OutlinedButton.icon(onPressed:()async{Navigator.pop(ctx);await postDialog(c,existing:p);},icon:const Icon(Icons.edit_outlined),label:const Text('Редактировать')),
         TextButton.icon(onPressed:()async{await deleteLocal(ctx,'запись',()=>posts.remove(p));if(ctx.mounted&&!posts.contains(p))Navigator.pop(ctx);},icon:const Icon(Icons.delete_outline),label:const Text('Удалить')),
@@ -1196,31 +1196,42 @@ class _CityWayState extends State<CityWay> {
   Widget feed(BuildContext c){
     final entries=galleryEntries;
     return CustomScrollView(key:const PageStorageKey('personal-gallery'),slivers:[
-      SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.fromLTRB(16,12,16,8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        brand(c),gap(16),Row(children:[Expanded(child:title('Моя галерея')),FilledButton.icon(onPressed:()=>postDialog(c),icon:const Icon(Icons.add),label:const Text('Добавить'))]),
-        gap(6),muted(c,'Твоя история города. Фото и заметки остаются на устройстве.'),
+      SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.fromLTRB(20,12,20,8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        brand(c),gap(16),
+        CityReveal(child:Container(clipBehavior:Clip.antiAlias,decoration:BoxDecoration(borderRadius:BorderRadius.circular(28),color:colors(c).primary),
+          child:Stack(children:[
+            Positioned.fill(child:Image.asset(localPhoto('guide_walk'),fit:BoxFit.cover,errorBuilder:(_,__,___)=>ColoredBox(color:colors(c).primary))),
+            Positioned.fill(child:DecoratedBox(decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topCenter,end:Alignment.bottomCenter,colors:[Colors.black26,Colors.black.withValues(alpha:.86)])))),
+            Padding(padding:const EdgeInsets.all(20),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              pill(c,'Личный архив',color:Colors.white24,foreground:Colors.white,icon:Icons.lock_outline),
+              gap(32),Text('Мой фотодневник',style:CityFonts.editorial(fontSize:30,color:Colors.white,height:1.15)),
+              gap(8),const Text('Город в твоих кадрах. Сохраняй моменты, к которым хочется возвращаться.',style:TextStyle(color:Colors.white70,height:1.4,fontSize:13)),
+              gap(14),FilledButton.icon(onPressed:()=>postDialog(c),icon:const Icon(Icons.add_a_photo_outlined,size:18),label:const Text('Новая запись')),
+            ])),
+            const Positioned(bottom:6,right:8,child:Text('ИИ-иллюстрация',style:TextStyle(color:Colors.white70,fontSize:9))),
+          ]))),
         gap(12),Row(children:[
           Expanded(child:panel(c,stat(c,'${posts.length}','Записи'),padding:const EdgeInsets.all(8),radius:16)),
           const SizedBox(width:8),
           Expanded(child:panel(c,stat(c,'${posts.map((p)=>p['place']).toSet().length}','Места'),padding:const EdgeInsets.all(8),radius:16)),
           const SizedBox(width:8),
           Expanded(child:panel(c,stat(c,'${posts.fold<int>(0,(count,p)=>count+GalleryAlbum.photos(p).length)}','Фото'),padding:const EdgeInsets.all(8),radius:16)),
-        ]),gap(12),
+        ]),gap(18),heading(c,'Мои воспоминания'),gap(8),
         TextField(controller:gallerySearch,onChanged:(v)=>setState(()=>galleryQuery=v),decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:'Место, заметка или дата',suffixIcon:galleryQuery.isEmpty?null:IconButton(tooltip:'Очистить поиск',onPressed:(){gallerySearch.clear();setState(()=>galleryQuery='');},icon:const Icon(Icons.close)))),
         gap(8),Row(children:[Expanded(child:FilterChip(label:const Text('Только фото'),selected:galleryPhotosOnly,onSelected:(v)=>setState(()=>galleryPhotosOnly=v))),IconButton(tooltip:galleryNewest?'Сначала старые':'Сначала новые',onPressed:()=>setState(()=>galleryNewest=!galleryNewest),icon:Icon(galleryNewest?Icons.arrow_downward:Icons.arrow_upward)),IconButton(tooltip:'Сетка',onPressed:()=>setState(()=>feedSection=0),icon:Icon(Icons.grid_view,color:feedSection==0?colors(c).primary:null)),IconButton(tooltip:'Список',onPressed:()=>setState(()=>feedSection=1),icon:Icon(Icons.view_agenda_outlined,color:feedSection==1?colors(c).primary:null))]),
       ]))),
       if(entries.isEmpty)SliverFillRemaining(hasScrollBody:false,child:Center(child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[
         Icon(Icons.photo_library_outlined,size:64,color:colors(c).primary),gap(),title(posts.isEmpty?'Ваши воспоминания здесь':'Ничего не найдено',size:22),gap(8),muted(c,posts.isEmpty?'Добавьте место, фотографию или заметку после прогулки.':'Попробуйте другой запрос или уберите фильтр.'),gap(),
-        if(posts.isEmpty)FilledButton.tonalIcon(onPressed:()=>postDialog(c),icon:const Icon(Icons.add_a_photo_outlined),label:const Text('Первая запись')),
-      ])))) else if(feedSection==0)SliverPadding(padding:const EdgeInsets.all(16),sliver:SliverGrid.builder(gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:2,mainAxisSpacing:10,crossAxisSpacing:10,childAspectRatio:.84),itemCount:entries.length,itemBuilder:(ctx,i){
+        if(posts.isEmpty)FilledButton.tonalIcon(onPressed:()=>postDialog(c),icon:const Icon(Icons.add_a_photo_outlined),label:const Text('Первая запись')) else OutlinedButton(onPressed:(){gallerySearch.clear();setState((){galleryQuery='';galleryPhotosOnly=false;});},child:const Text('Сбросить поиск')),
+      ])))) else if(feedSection==0)SliverPadding(padding:const EdgeInsets.all(16),sliver:SliverGrid.builder(gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:MediaQuery.sizeOf(c).width<350||MediaQuery.textScalerOf(c).scale(14)>18?1:2,mainAxisSpacing:12,crossAxisSpacing:12,mainAxisExtent:240),itemCount:entries.length,itemBuilder:(ctx,i){
         final p=entries[i];final place=find(p['place'].toString());
-        return Card(clipBehavior:Clip.antiAlias,margin:EdgeInsets.zero,child:InkWell(onTap:()=>galleryDetail(c,p),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        return CityStagger(index:i,child:Card(clipBehavior:Clip.antiAlias,margin:EdgeInsets.zero,child:InkWell(onTap:()=>galleryDetail(c,p),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           Expanded(child:Stack(fit:StackFit.expand,children:[galleryImage(c,p),if(GalleryAlbum.photos(p).length>1)Positioned(right:8,top:8,child:pill(c,'${GalleryAlbum.photos(p).length} фото',icon:Icons.collections_outlined,color:colors(c).surface,foreground:colors(c).onSurface))])),
           Padding(padding:const EdgeInsets.all(9),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Text(place==null?'Алматы':displayName(place),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w700)),
-            muted(c,p['date']?.toString().split('T').first??'',maxLines:1),Text(p['body'].toString(),maxLines:1,overflow:TextOverflow.ellipsis),
+            gap(3),muted(c,p['date']?.toString().split('T').first??'',maxLines:1),gap(4),Text(p['body'].toString(),maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:12,height:1.3)),
           ])),
-        ])));
+        ]))));
       })) else SliverPadding(padding:const EdgeInsets.all(16),sliver:SliverList.builder(itemCount:entries.length,itemBuilder:(ctx,i){
         final p=entries[i];final place=find(p['place'].toString());
         return Card(child:ListTile(leading:ClipRRect(borderRadius:BorderRadius.circular(8),child:SizedBox(width:56,height:56,child:galleryImage(c,p,height:56))),title:Text(place==null?'Алматы':displayName(place)),subtitle:Text('${p['date']?.toString().split('T').first??''}\n${p['body']}',maxLines:3,overflow:TextOverflow.ellipsis),onTap:()=>galleryDetail(c,p),trailing:const Icon(Icons.chevron_right)));
