@@ -374,7 +374,33 @@ class _CityWayState extends State<CityWay> {
     await Clipboard.setData(ClipboardData(text:p.address.isEmpty?'${p.point.latitude}, ${p.point.longitude}':p.address));
     if(c.mounted)notify(c,p.address.isEmpty?'Координаты скопированы':'Адрес скопирован');
   }
-  void mapResults(BuildContext c){final list=filtered;showModalBottomSheet<void>(context:c,isScrollControlled:true,builder:(ctx)=>SafeArea(child:FractionallySizedBox(heightFactor:.75,child:Column(children:[ListTile(title:Text('Найдено мест: ${list.length}'),trailing:IconButton(onPressed:()=>Navigator.pop(ctx),icon:const Icon(Icons.close))),Expanded(child:ListView.builder(itemCount:list.length,itemBuilder:(ctx,i){final p=list[i];return ListTile(leading:CircleAvatar(backgroundColor:markerColor(p.category),child:Icon(categoryIcon(p.category),color:Colors.white)),title:Text(p.name),subtitle:Text(gps==null?p.category:'${p.category} · ${distance(p).toStringAsFixed(1)} км'),onTap:(){Navigator.pop(ctx);focusPlace(p);});}))]))));}
+  void mapResults(BuildContext c){
+    final list=filtered;
+    showModalBottomSheet<void>(context:c,isScrollControlled:true,builder:(ctx)=>SafeArea(
+      child:FractionallySizedBox(heightFactor:.78,child:Column(children:[
+        Padding(padding:const EdgeInsets.fromLTRB(20,0,8,8),child:Row(children:[
+          Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text('Места Алматы',style:CityFonts.editorial(fontSize:23,color:colors(ctx).onSurface)),
+            Text('Найдено: ${list.length} · $sort',style:TextStyle(color:colors(ctx).onSurfaceVariant,fontSize:12)),
+          ])),IconButton(onPressed:()=>Navigator.pop(ctx),icon:const Icon(Icons.close),tooltip:'Закрыть список'),
+        ])),
+        if(list.isEmpty)Expanded(child:Center(child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[
+          Icon(Icons.search_off_rounded,size:48,color:colors(ctx).primary),gap(10),const Text('Ничего не найдено'),
+          gap(8),muted(ctx,'Попробуйте изменить запрос или фильтры.'),gap(12),
+          FilledButton.tonal(onPressed:(){Navigator.pop(ctx);resetFilters();},child:const Text('Сбросить фильтры')),
+        ])))) else Expanded(child:ListView.builder(padding:const EdgeInsets.fromLTRB(16,0,16,16),itemCount:list.length,itemBuilder:(itemContext,i){
+          final p=list[i];
+          return Padding(padding:const EdgeInsets.only(bottom:8),child:Material(color:colors(ctx).surfaceContainerLow,borderRadius:BorderRadius.circular(18),clipBehavior:Clip.antiAlias,
+            child:ListTile(contentPadding:const EdgeInsets.symmetric(horizontal:10,vertical:5),
+              leading:categoryTile(ctx,p,size:48),
+              title:Text(displayName(p),maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w800,fontSize:14)),
+              subtitle:Text([p.category,if(gps!=null)distanceText(p),if(p.address.isNotEmpty)p.address].join(' · '),maxLines:2,overflow:TextOverflow.ellipsis),
+              trailing:const Icon(Icons.chevron_right),onTap:(){Navigator.pop(ctx);focusPlace(p);},
+            )));
+        })),
+      ])),
+    ));
+  }
   Future<void> reviewDialog(BuildContext c,Place p,{int? initialRating}) async {
     final old=reviews.where((r)=>r['place']==p.id).firstOrNull;
     var text=old?['body'] as String? ?? '';
@@ -958,13 +984,39 @@ class _CityWayState extends State<CityWay> {
         return ListTile(leading:Icon(categoryIcon(p.category)),title:Text(displayName(p)),subtitle:Text(p.address),onTap:(){Navigator.pop(ctx);focusPlace(p);});
       }))));
   }
+  Marker placeMarker(BuildContext c,Place p,{required bool preview}){
+    final scheme=colors(c);
+    final selected=!preview&&p.id==selectedPlaceId;
+    final tint=markerColor(p.category);
+    final name=displayName(p);
+    return Marker(point:p.point,width:preview?28:selected?138:36,height:preview?28:selected?42:36,
+      child:GestureDetector(onTap:preview?null:()=>focusPlace(p),child:CitySelectedPin(
+        key:ValueKey('${p.id}-$selected'),animate:selected,
+        child:preview?CircleAvatar(backgroundColor:scheme.primary,foregroundColor:scheme.onPrimary,child:Text('${routeStops.indexOf(p)+1}')):
+          Semantics(button:true,label:name,selected:selected,child:Container(
+            alignment:Alignment.center,
+            decoration:BoxDecoration(color:selected?scheme.primary:scheme.surface,borderRadius:BorderRadius.circular(24),
+              border:Border.all(color:selected?scheme.onPrimary:Color.lerp(tint,scheme.surface,.3)!,width:selected?2:1.5),
+              boxShadow:const [BoxShadow(color:Colors.black26,blurRadius:5,offset:Offset(0,2))]),
+            child:Row(mainAxisSize:MainAxisSize.min,children:[
+              Icon(categoryIcon(p.category),size:selected?18:17,color:selected?scheme.onPrimary:(dark?Color.lerp(tint,Colors.white,.45):tint)),
+              if(selected)...[const SizedBox(width:6),Flexible(child:Text(name,maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:11,fontWeight:FontWeight.w800,color:scheme.onPrimary)))],
+            ]),
+          )),
+      )));
+  }
   Widget cityMap(BuildContext c,{bool preview=false}){
     final groups=preview||tab!=1?<MapGroup<Place>>[]:groupMapPoints(mapPlaces,(p)=>p.point,mapZoom,keepSeparate:(p)=>p.id==selectedPlaceId,cellSize:mapZoom<15?72:54);
     final items=preview?routeStops:groups.where((g)=>g.items.length==1).map((g)=>g.items.single).toList();
     return FlutterMap(key:preview?ValueKey('preview-${stops.join(',')}-${gps?.latitude}-${gps?.longitude}'):const ValueKey('city-map'),mapController:preview?null:mapController,options:MapOptions(initialCenter:preview&&routeStops.isNotEmpty?routeStops.first.point:center,initialZoom:13,initialCameraFit:preview&&routeStops.length>1?CameraFit.coordinates(coordinates:[if(gps!=null)gps!,...routeStops.map((p)=>p.point)],padding:const EdgeInsets.all(30),maxZoom:15):null,onTap:preview?null:(_,__){if(selectedPlaceId!=null)setState(()=>selectedPlaceId=null);},onPositionChanged:preview?null:(camera,gesture){if(camera.zoom.floor()!=mapZoom.floor()||(camera.zoom>=15)!=(mapZoom>=15)){setState(()=>mapZoom=camera.zoom);}else{mapZoom=camera.zoom;}}),children:[
       ColorFiltered(colorFilter:ColorFilter.matrix(dark?darkMapMatrix:lightMapMatrix),child:TileLayer(urlTemplate:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',userAgentPackageName:'kz.cityway.cityway')),
       if(road!=null)PolylineLayer(polylines:[Polyline(points:road!.points,strokeWidth:5,color:colors(c).primary,borderStrokeWidth:1,borderColor:Colors.white)]),
-      MarkerLayer(markers:[for(final group in groups.where((g)=>g.items.length>1))Marker(point:group.center,width:44,height:44,child:GestureDetector(onTap:()=>openMapGroup(c,group),child:Container(alignment:Alignment.center,decoration:BoxDecoration(shape:BoxShape.circle,color:colors(c).primary,border:Border.all(color:colors(c).surface,width:2),boxShadow:const [BoxShadow(color:Colors.black26,blurRadius:5)]),child:Text('${group.items.length}',style:TextStyle(color:colors(c).onPrimary,fontWeight:FontWeight.w800,fontSize:13))))),for(final p in items)Marker(point:p.point,width:preview?28:(p.id==featuredId?108:30),height:preview?28:26,child:GestureDetector(onTap:preview?null:()=>focusPlace(p),child:CitySelectedPin(key:ValueKey('${p.id}-${p.id==featuredId}'),animate:!preview&&p.id==featuredId,child:preview?CircleAvatar(backgroundColor:colors(c).primary,foregroundColor:colors(c).onPrimary,child:Text('${routeStops.indexOf(p)+1}')):Container(alignment:Alignment.center,decoration:BoxDecoration(color:p.id==featuredId?colors(c).primary:colors(c).surface,borderRadius:BorderRadius.circular(30),border:Border.all(color:colors(c).outlineVariant),boxShadow:const [BoxShadow(color:Colors.black12,blurRadius:4)]),child:Row(mainAxisSize:MainAxisSize.min,children:[Icon(categoryIcon(p.category),size:15,color:p.id==featuredId?colors(c).onPrimary:markerColor(p.category)),if(p.id==featuredId)...[const SizedBox(width:4),Flexible(child:Text(p.id=='kok_tobe_tower'?'Кок-Тобе':p.id=='panfilov_park'?'Парк 28':displayName(p),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:11,fontWeight:FontWeight.w700,color:p.id==featuredId?colors(c).onPrimary:colors(c).onSurface)))]]))))),
+      MarkerLayer(markers:[
+        for(final group in groups.where((g)=>g.items.length>1))Marker(point:group.center,width:44,height:44,child:GestureDetector(
+          onTap:()=>openMapGroup(c,group),child:Container(alignment:Alignment.center,
+            decoration:BoxDecoration(shape:BoxShape.circle,color:colors(c).primary,border:Border.all(color:colors(c).surface,width:3),boxShadow:const [BoxShadow(color:Colors.black26,blurRadius:5)]),
+            child:Text('${group.items.length}',style:TextStyle(color:colors(c).onPrimary,fontWeight:FontWeight.w800,fontSize:13))))),
+        for(final p in items)placeMarker(c,p,preview:preview),
         if(gps!=null)Marker(point:gps!,width:26,height:26,child:CitySelectedPin(key:const ValueKey('gps-pin'),child:Container(decoration:BoxDecoration(shape:BoxShape.circle,color:colors(c).primary,border:Border.all(color:Colors.white,width:3),boxShadow:[BoxShadow(color:colors(c).primary.withValues(alpha:.4),blurRadius:8,spreadRadius:4)]))))])
     ]);
   }
